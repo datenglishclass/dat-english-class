@@ -1,0 +1,258 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { ensureBootstrapped } from "@/lib/bootstrap";
+import { getAuthorizedStudentAssignment, getCurrentUser } from "@/lib/auth";
+import { getDb, getPrivateStorageDir } from "@/lib/db";
+
+const MAX_FEEDBACK_FILE_BYTES = 25 * 1024 * 1024; // 25MB
+
+const anchorSchema = z.object({
+  type: z.enum(["timestamp", "quote"]),
+  ref: z.string().min(1),
+  note: z.string().optional(),
+});
+
+const feedbackSchema = z.object({
+  feedbackId: z.string().optional(),
+  submissionVersionId: z.string().nullable().optional(),
+  status: z.enum(["draft", "sent"]),
+  strengths: z.string().default(""),
+  areasToImprove: z.string().default(""),
+  nextActionGoal: z.string().default(""),
+  anchors: z.array(anchorSchema).default([]),
+  criteriaScores: z
+    .record(z.string(), z.union([z.number(), z.null()]))
+    .nullable()
+    .optional(),
+  requireRevision: z.boolean().default(false),
+  recheckOutcome: z.enum(["improved", "needs_more_practice"]).nullable().optional(),
+  teacherPrivateNote: z.string().default(""),
+  existingFeedbackFileId: z.string().nullable().optional(),
+});
+
+export async function POST(
+  req: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  ensureBootstrapped();
+  const user = await getCurrentUser();
+  if (!user || user.role !== "teacher") {
+    return NextResponse.json(
+      { error: "Chỉ giáo viên mới được ghi feedback." },
+      { status: 403 }
+    );
+  }
+
+  const { id: studentAssignmentId } = await context.params;
+  const authRow = getAuthorizedStudentAssignment(user, studentAssignmentId);
+  if (!authRow) {
+    return NextResponse.json(
+      { error: "Bạn không có quyền chấm bài tập này." },
+      { status: 403 }
+    );
+  }
+
+  const contentType = req.headers.get("content-type") || "";
+  let rawPayload: unknown;
+  let uploadedDocFile: File | null = null;
+
+  if (contentType.includes("multipart/form-data")) {
+    const fd = await req.formData();
+    const payloadStr = String(fd.get("payload") ?? "{}");
+    try {
+      rawPayload = JSON.parse(payloadStr);
+    } catch {
+      return NextResponse.json(
+        { error: "Dữ liệu feedback không hợp lệ." },
+        { status: 400 }
+      );
+    }
+    const fileField = fd.get("feedbackFile");
+    if (fileField && fileField instanceof File && fileField.size > 0) {
+      if (fileField.size > MAX_FEEDBACK_FILE_BYTES) {
+        return NextResponse.json(
+          { error: "File sửa bài vượt quá giới hạn 25MB." },
+          { status: 400 }
+        );
+      }
+      uploadedDocFile = fileField;
+    }
+  } else {
+    rawPayload = await req.json();
+  }
+
+  const parsed = feedbackSchema.safeParse(rawPayload);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "Dữ liệu feedback chưa hợp lệ." },
+      { status: 400 }
+    );
+  }
+
+  const db = getDb();
+  const now = new Date().toISOString();
+
+  // Save uploaded Word/Doc/PDF graded file into private storage
+  let feedbackFileId: string | null = parsed.data.existingFeedbackFileId ?? null;
+  if (uploadedDocFile) {
+    const ext = path.extname(uploadedDocFile.name || ".docx") || ".docx";
+    const safeExt = ext.replace(/[^a-zA-Z0-9.]/g, "").slice(0, 10) || ".docx";
+    const storageKey = `fb-${crypto.randomUUID()}${safeExt}`;
+    const destPath = path.join(getPrivateStorageDir(), storageKey);
+    const arrayBuf = await uploadedDocFile.arrayBuffer();
+    fs.writeFileSync(destPath, Buffer.from(arrayBuf));
+
+    feedbackFileId = `file-${crypto.randomUUID().slice(0, 8)}`;
+    db.prepare(
+      `INSERT INTO private_files (id, owner_student_id, class_id, student_assignment_id, original_name, mime_type, size_bytes, storage_key, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      feedbackFileId,
+      authRow.student_id,
+      authRow.class_id,
+      studentAssignmentId,
+      uploadedDocFile.name || `feedback${safeExt}`,
+      uploadedDocFile.type ||
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      uploadedDocFile.size,
+      storageKey,
+      now
+    );
+  }
+
+  // Sanitize criteria scores: NEVER coerce empty to 0; keep null/omit if empty!
+  let sanitizedScores: Record<string, number | null> | null = null;
+  if (parsed.data.criteriaScores) {
+    const cleaned: Record<string, number | null> = {};
+    let hasAnyNumeric = false;
+    for (const [k, v] of Object.entries(parsed.data.criteriaScores)) {
+      if (typeof v === "number" && !Number.isNaN(v) && v >= 0 && v <= 9) {
+        cleaned[k] = v;
+        hasAnyNumeric = true;
+      } else {
+        cleaned[k] = null;
+      }
+    }
+    sanitizedScores = hasAnyNumeric ? cleaned : null;
+  }
+
+  if (parsed.data.status === "sent") {
+    if (
+      !parsed.data.strengths.trim() &&
+      !parsed.data.areasToImprove.trim() &&
+      !parsed.data.nextActionGoal.trim() &&
+      !feedbackFileId
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Vui lòng nhập nhận xét hoặc đính kèm file Word/Doc sửa bài trước khi gửi.",
+        },
+        { status: 400 }
+      );
+    }
+  }
+
+  const sentAt = parsed.data.status === "sent" ? now : null;
+  const anchorsJson = JSON.stringify(parsed.data.anchors);
+  const scoresJson = sanitizedScores ? JSON.stringify(sanitizedScores) : null;
+
+  let feedbackId = parsed.data.feedbackId;
+  if (feedbackId) {
+    const exists = db
+      .prepare(
+        "SELECT id FROM feedbacks WHERE id = ? AND student_assignment_id = ?"
+      )
+      .get(feedbackId, studentAssignmentId);
+    if (!exists) {
+      feedbackId = undefined;
+    }
+  }
+
+  if (feedbackId) {
+    db.prepare(
+      `UPDATE feedbacks
+       SET submission_version_id = ?,
+           status = ?,
+           strengths = ?,
+           areas_to_improve = ?,
+           next_action_goal = ?,
+           anchors_json = ?,
+           criteria_scores_json = ?,
+           require_revision = ?,
+           recheck_outcome = ?,
+           teacher_private_note = ?,
+           feedback_file_id = COALESCE(?, feedback_file_id),
+           sent_at = COALESCE(?, sent_at),
+           updated_at = ?
+       WHERE id = ?`
+    ).run(
+      parsed.data.submissionVersionId ?? null,
+      parsed.data.status,
+      parsed.data.strengths.trim(),
+      parsed.data.areasToImprove.trim(),
+      parsed.data.nextActionGoal.trim(),
+      anchorsJson,
+      scoresJson,
+      parsed.data.requireRevision ? 1 : 0,
+      parsed.data.recheckOutcome ?? null,
+      parsed.data.teacherPrivateNote.trim(),
+      feedbackFileId,
+      sentAt,
+      now,
+      feedbackId
+    );
+  } else {
+    feedbackId = `fb-${crypto.randomUUID().slice(0, 8)}`;
+    db.prepare(
+      `INSERT INTO feedbacks
+       (id, student_assignment_id, submission_version_id, teacher_id, status, strengths, areas_to_improve, next_action_goal, anchors_json, criteria_scores_json, require_revision, recheck_outcome, teacher_private_note, feedback_file_id, sent_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      feedbackId,
+      studentAssignmentId,
+      parsed.data.submissionVersionId ?? null,
+      user.id,
+      parsed.data.status,
+      parsed.data.strengths.trim(),
+      parsed.data.areasToImprove.trim(),
+      parsed.data.nextActionGoal.trim(),
+      anchorsJson,
+      scoresJson,
+      parsed.data.requireRevision ? 1 : 0,
+      parsed.data.recheckOutcome ?? null,
+      parsed.data.teacherPrivateNote.trim(),
+      feedbackFileId,
+      sentAt,
+      now,
+      now
+    );
+  }
+
+  let newAssignmentStatus = authRow.status;
+  if (parsed.data.status === "sent") {
+    if (parsed.data.recheckOutcome === "improved") {
+      newAssignmentStatus = "completed";
+    } else if (parsed.data.recheckOutcome === "needs_more_practice") {
+      newAssignmentStatus = "revision_requested";
+    } else if (parsed.data.requireRevision) {
+      newAssignmentStatus = "revision_requested";
+    } else {
+      newAssignmentStatus = "completed";
+    }
+
+    db.prepare(
+      "UPDATE student_assignments SET status = ?, updated_at = ? WHERE id = ?"
+    ).run(newAssignmentStatus, now, studentAssignmentId);
+  }
+
+  return NextResponse.json({
+    id: feedbackId,
+    status: parsed.data.status,
+    assignmentStatus: newAssignmentStatus,
+    feedbackFileId,
+  });
+}

@@ -1,0 +1,17 @@
+import { redirect } from "next/navigation";
+import { ensureBootstrapped } from "@/lib/bootstrap";
+import { getCurrentUser } from "@/lib/auth";
+import { AppShell } from "@/components/AppShell";
+
+export default async function StudentLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  ensureBootstrapped();
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  if (user.role !== "student") redirect("/teacher/classes");
+
+  return <AppShell user={user}>{children}</AppShell>;
+}

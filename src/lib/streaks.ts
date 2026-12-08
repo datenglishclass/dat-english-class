@@ -1,0 +1,461 @@
+import { getDb } from "./db";
+import type { SessionUser } from "./types";
+
+export interface StreakMilestoneDef {
+  days: 3 | 7 | 21 | 30;
+  id: string;
+  title: string;
+  shortTitle: string;
+  tagline: string;
+  theme: "amber" | "coral" | "emerald" | "violet";
+  unlocked: boolean;
+  progressPct: number;
+  daysRemaining: number;
+}
+
+export interface BonusBadgeDef {
+  id: string;
+  title: string;
+  description: string;
+  icon: "rocket" | "refresh" | "crown";
+  unlocked: boolean;
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  studentId: string;
+  name: string;
+  avatarColor: string;
+  className: string;
+  currentStreak: number;
+  longestStreak: number;
+  totalActiveDays: number;
+  activeToday: boolean;
+  highestMilestone: number;
+  unlockedMilestones: number[];
+  bonusBadgeCount: number;
+  isCurrentUser: boolean;
+}
+
+export interface DayActivity {
+  date: string;
+  dayLabel: string;
+  active: boolean;
+  isToday: boolean;
+}
+
+export interface StreakHubPayload {
+  role: "teacher" | "student";
+  todayDate: string;
+  myStreak: {
+    currentStreak: number;
+    longestStreak: number;
+    totalActiveDays: number;
+    activeToday: boolean;
+    nextMilestoneDays: number | null;
+    daysToNextMilestone: number;
+    recent7Days: DayActivity[];
+    milestones: StreakMilestoneDef[];
+    bonusBadges: BonusBadgeDef[];
+  } | null;
+  leaderboard: LeaderboardEntry[];
+  classSummary: {
+    totalStudents: number;
+    activeTodayCount: number;
+    legend30Count: number;
+    topStreak: number;
+  };
+}
+
+const MILESTONE_CONFIG: Array<{
+  days: 3 | 7 | 21 | 30;
+  id: string;
+  title: string;
+  shortTitle: string;
+  tagline: string;
+  theme: "amber" | "coral" | "emerald" | "violet";
+}> = [
+  {
+    days: 3,
+    id: "streak-3",
+    title: "Tia Lửa Khởi Động",
+    shortTitle: "Chuỗi 3 ngày",
+    tagline: "3 ngày liên tiếp làm bài đều đặn — khởi động cực cháy!",
+    theme: "amber",
+  },
+  {
+    days: 7,
+    id: "streak-7",
+    title: "Ngọn Lửa Tuần Lễ",
+    shortTitle: "Chuỗi 7 ngày",
+    tagline: "Trọn vẹn 1 tuần không bỏ ngày nào — giữ nhịp siêu bền!",
+    theme: "coral",
+  },
+  {
+    days: 21,
+    id: "streak-21",
+    title: "Chiến Binh Thói Quen",
+    shortTitle: "Chuỗi 21 ngày",
+    tagline: "21 ngày hình thành thói quen vàng chinh phục Band IELTS!",
+    theme: "emerald",
+  },
+  {
+    days: 30,
+    id: "streak-30",
+    title: "Huyền Thoại 30 Ngày",
+    shortTitle: "Chuỗi 30 ngày",
+    tagline: "30 ngày liên tiếp bất bại — đỉnh cao kỷ luật lớp học!",
+    theme: "violet",
+  },
+];
+
+function toLocalDateStr(d: Date): string {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function daysAgoDateStr(daysAgo: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() - daysAgo);
+  return toLocalDateStr(d);
+}
+
+function buildConsecutiveDates(count: number, endDaysAgo: number): string[] {
+  const list: string[] = [];
+  const cap = Math.min(count, 45);
+  for (let i = cap - 1; i >= 0; i--) {
+    list.push(daysAgoDateStr(endDaysAgo + i));
+  }
+  return list;
+}
+
+const DEMO_STREAK_PRESETS: Record<
+  string,
+  { current: number; longest: number; total: number; endDaysAgo: number }
+> = {
+  "stu-phuong": { current: 32, longest: 32, total: 36, endDaysAgo: 0 },
+  "stu-khoa": { current: 22, longest: 24, total: 28, endDaysAgo: 0 },
+  // Linh starts at 8 days ending yesterday so clicking "Giữ chuỗi hôm nay!" gives an instant celebratory 8 -> 9!
+  "stu-linh": { current: 8, longest: 12, total: 19, endDaysAgo: 1 },
+  "stu-minh": { current: 5, longest: 7, total: 14, endDaysAgo: 0 },
+  "stu-ngoc": { current: 3, longest: 6, total: 11, endDaysAgo: 1 },
+  "stu-an": { current: 1, longest: 4, total: 7, endDaysAgo: 0 },
+};
+
+export function ensureStudentStreaksSeeded(): void {
+  const db = getDb();
+  const students = db
+    .prepare("SELECT id FROM users WHERE role = 'student'")
+    .all() as Array<{ id: string }>;
+
+  const checkStmt = db.prepare(
+    "SELECT student_id FROM student_streaks WHERE student_id = ?"
+  );
+  const insertStmt = db.prepare(
+    `INSERT INTO student_streaks
+     (student_id, current_streak, longest_streak, last_active_date, total_active_days, active_dates_json, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  );
+
+  const nowIso = new Date().toISOString();
+
+  for (const s of students) {
+    const existing = checkStmt.get(s.id);
+    if (existing) continue;
+
+    const preset = DEMO_STREAK_PRESETS[s.id];
+    if (preset) {
+      const dates = buildConsecutiveDates(preset.current, preset.endDaysAgo);
+      const lastDate = dates[dates.length - 1] ?? null;
+      insertStmt.run(
+        s.id,
+        preset.current,
+        preset.longest,
+        lastDate,
+        preset.total,
+        JSON.stringify(dates),
+        nowIso
+      );
+    } else {
+      insertStmt.run(s.id, 0, 0, null, 0, "[]", nowIso);
+    }
+  }
+}
+
+export function recordStudentStreakActivity(studentId: string): {
+  currentStreak: number;
+  longestStreak: number;
+  alreadyActiveToday: boolean;
+  newlyUnlockedMilestones: number[];
+} {
+  ensureStudentStreaksSeeded();
+  const db = getDb();
+  const today = toLocalDateStr(new Date());
+  const yesterday = daysAgoDateStr(1);
+
+  const row = db
+    .prepare(
+      `SELECT current_streak, longest_streak, last_active_date, total_active_days, active_dates_json
+       FROM student_streaks
+       WHERE student_id = ?`
+    )
+    .get(studentId) as
+    | {
+        current_streak: number;
+        longest_streak: number;
+        last_active_date: string | null;
+        total_active_days: number;
+        active_dates_json: string;
+      }
+    | undefined;
+
+  if (!row) {
+    const nowIso = new Date().toISOString();
+    db.prepare(
+      `INSERT INTO student_streaks
+       (student_id, current_streak, longest_streak, last_active_date, total_active_days, active_dates_json, updated_at)
+       VALUES (?, 1, 1, ?, 1, ?, ?)`
+    ).run(studentId, today, JSON.stringify([today]), nowIso);
+    return {
+      currentStreak: 1,
+      longestStreak: 1,
+      alreadyActiveToday: false,
+      newlyUnlockedMilestones: [],
+    };
+  }
+
+  if (row.last_active_date === today) {
+    return {
+      currentStreak: row.current_streak,
+      longestStreak: row.longest_streak,
+      alreadyActiveToday: true,
+      newlyUnlockedMilestones: [],
+    };
+  }
+
+  const prevLongest = row.longest_streak;
+  const nextCurrent =
+    row.last_active_date === yesterday ? row.current_streak + 1 : 1;
+  const nextLongest = Math.max(prevLongest, nextCurrent);
+  const nextTotal = row.total_active_days + 1;
+
+  let dates: string[] = [];
+  try {
+    const parsed = JSON.parse(row.active_dates_json || "[]");
+    if (Array.isArray(parsed)) dates = parsed.filter((x) => typeof x === "string");
+  } catch {
+    dates = [];
+  }
+  if (!dates.includes(today)) {
+    dates.push(today);
+  }
+  // Keep last 60 active dates
+  if (dates.length > 60) {
+    dates = dates.slice(-60);
+  }
+
+  const nowIso = new Date().toISOString();
+  db.prepare(
+    `UPDATE student_streaks
+     SET current_streak = ?, longest_streak = ?, last_active_date = ?,
+         total_active_days = ?, active_dates_json = ?, updated_at = ?
+     WHERE student_id = ?`
+  ).run(
+    nextCurrent,
+    nextLongest,
+    today,
+    nextTotal,
+    JSON.stringify(dates),
+    nowIso,
+    studentId
+  );
+
+  const newlyUnlockedMilestones = MILESTONE_CONFIG.filter(
+    (m) => prevLongest < m.days && nextLongest >= m.days
+  ).map((m) => m.days);
+
+  return {
+    currentStreak: nextCurrent,
+    longestStreak: nextLongest,
+    alreadyActiveToday: false,
+    newlyUnlockedMilestones,
+  };
+}
+
+function getVietnameseDayLabel(d: Date): string {
+  const day = d.getDay();
+  if (day === 0) return "CN";
+  return `T${day + 1}`;
+}
+
+export function getStreakHubData(user: SessionUser): StreakHubPayload {
+  ensureStudentStreaksSeeded();
+  const db = getDb();
+  const today = toLocalDateStr(new Date());
+
+  const rows = db
+    .prepare(
+      `SELECT u.id AS student_id, u.name, u.avatar_color,
+              ss.current_streak, ss.longest_streak, ss.last_active_date,
+              ss.total_active_days, ss.active_dates_json,
+              (SELECT c.name FROM class_enrollments ce
+               JOIN classes c ON c.id = ce.class_id
+               WHERE ce.student_id = u.id
+               ORDER BY ce.joined_at DESC LIMIT 1) AS class_name,
+              (SELECT COUNT(*) FROM submission_versions sv
+               JOIN student_assignments sa ON sa.id = sv.student_assignment_id
+               WHERE sa.student_id = u.id) AS submission_count,
+              (SELECT COUNT(*) FROM submission_versions sv
+               JOIN student_assignments sa ON sa.id = sv.student_assignment_id
+               WHERE sa.student_id = u.id AND sv.version_number >= 2) AS revision_count
+       FROM users u
+       JOIN student_streaks ss ON ss.student_id = u.id
+       WHERE u.role = 'student'
+       ORDER BY ss.current_streak DESC, ss.longest_streak DESC, ss.total_active_days DESC, u.name ASC`
+    )
+    .all() as Array<{
+    student_id: string;
+    name: string;
+    avatar_color: string;
+    current_streak: number;
+    longest_streak: number;
+    last_active_date: string | null;
+    total_active_days: number;
+    active_dates_json: string;
+    class_name: string | null;
+    submission_count: number;
+    revision_count: number;
+  }>;
+
+  const leaderboard: LeaderboardEntry[] = rows.map((r, idx) => {
+    const rank = idx + 1;
+    const best = Math.max(r.current_streak, r.longest_streak);
+    const unlockedMilestones = MILESTONE_CONFIG.filter(
+      (m) => best >= m.days
+    ).map((m) => m.days);
+    const bonusBadgeCount =
+      (r.submission_count >= 2 ? 1 : 0) +
+      (r.revision_count >= 1 ? 1 : 0) +
+      (rank === 1 && r.current_streak > 0 ? 1 : 0);
+
+    return {
+      rank,
+      studentId: r.student_id,
+      name: r.name,
+      avatarColor: r.avatar_color || "#256FE5",
+      className: r.class_name || "DAT English Class",
+      currentStreak: r.current_streak,
+      longestStreak: r.longest_streak,
+      totalActiveDays: r.total_active_days,
+      activeToday: r.last_active_date === today,
+      highestMilestone:
+        unlockedMilestones.length > 0
+          ? unlockedMilestones[unlockedMilestones.length - 1]
+          : 0,
+      unlockedMilestones,
+      bonusBadgeCount,
+      isCurrentUser: r.student_id === user.id,
+    };
+  });
+
+  let myStreak: StreakHubPayload["myStreak"] = null;
+  if (user.role === "student") {
+    const meRow = rows.find((r) => r.student_id === user.id);
+    const meRank =
+      leaderboard.find((e) => e.studentId === user.id)?.rank ?? 999;
+
+    const current = meRow?.current_streak ?? 0;
+    const longest = meRow?.longest_streak ?? 0;
+    const best = Math.max(current, longest);
+    const activeToday = meRow?.last_active_date === today;
+
+    let activeDatesSet = new Set<string>();
+    try {
+      const parsed = JSON.parse(meRow?.active_dates_json || "[]");
+      if (Array.isArray(parsed)) {
+        activeDatesSet = new Set(parsed.filter((x) => typeof x === "string"));
+      }
+    } catch {
+      activeDatesSet = new Set<string>();
+    }
+
+    const recent7Days: DayActivity[] = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date();
+      d.setDate(d.getDate() - (6 - i));
+      const ds = toLocalDateStr(d);
+      return {
+        date: ds,
+        dayLabel: getVietnameseDayLabel(d),
+        active: activeDatesSet.has(ds),
+        isToday: ds === today,
+      };
+    });
+
+    const milestones: StreakMilestoneDef[] = MILESTONE_CONFIG.map((m) => {
+      const unlocked = best >= m.days;
+      const progressPct = Math.min(100, Math.round((current / m.days) * 100));
+      const daysRemaining = unlocked ? 0 : Math.max(0, m.days - current);
+      return {
+        ...m,
+        unlocked,
+        progressPct: unlocked ? 100 : progressPct,
+        daysRemaining,
+      };
+    });
+
+    const nextMilestone = MILESTONE_CONFIG.find((m) => current < m.days) ?? null;
+
+    const bonusBadges: BonusBadgeDef[] = [
+      {
+        id: "badge-active-submitter",
+        title: "Chăm Nộp Bài",
+        description: "Đã nộp từ 2 bài tập Speaking/Writing trở lên",
+        icon: "rocket",
+        unlocked: (meRow?.submission_count ?? 0) >= 2,
+      },
+      {
+        id: "badge-revision-pro",
+        title: "Chăm Sửa Bài V2",
+        description: "Đã tiếp thu góp ý và nộp bản sửa phiên bản 2+",
+        icon: "refresh",
+        unlocked: (meRow?.revision_count ?? 0) >= 1,
+      },
+      {
+        id: "badge-top-1",
+        title: "Quán Quân Chuỗi",
+        description: "Đang dẫn đầu bảng xếp hạng giữ chuỗi toàn lớp",
+        icon: "crown",
+        unlocked: meRank === 1 && current > 0,
+      },
+    ];
+
+    myStreak = {
+      currentStreak: current,
+      longestStreak: longest,
+      totalActiveDays: meRow?.total_active_days ?? 0,
+      activeToday,
+      nextMilestoneDays: nextMilestone?.days ?? null,
+      daysToNextMilestone: nextMilestone
+        ? Math.max(0, nextMilestone.days - current)
+        : 0,
+      recent7Days,
+      milestones,
+      bonusBadges,
+    };
+  }
+
+  return {
+    role: user.role,
+    todayDate: today,
+    myStreak,
+    leaderboard,
+    classSummary: {
+      totalStudents: leaderboard.length,
+      activeTodayCount: leaderboard.filter((e) => e.activeToday).length,
+      legend30Count: leaderboard.filter((e) => e.highestMilestone >= 30).length,
+      topStreak: leaderboard[0]?.currentStreak ?? 0,
+    },
+  };
+}

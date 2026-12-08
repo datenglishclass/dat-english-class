@@ -1,0 +1,96 @@
+import crypto from "node:crypto";
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { ensureBootstrapped } from "@/lib/bootstrap";
+import { getCurrentUser } from "@/lib/auth";
+import { getDb } from "@/lib/db";
+
+const lessonInputSchema = z.object({
+  title: z.string().min(1),
+  skill: z.enum(["speaking", "writing", "mixed"]).default("mixed"),
+  objectives: z.string().default(""),
+  homeworkSuggestion: z.string().default(""),
+  materialsUrl: z.string().default(""),
+  materialsLabel: z.string().default(""),
+});
+
+const createCurriculumSchema = z.object({
+  name: z.string().min(2),
+  description: z.string().default(""),
+  sourceType: z.enum(["manual", "csv", "paste", "document", "demo"]).default("manual"),
+  lessons: z.array(lessonInputSchema).min(1),
+});
+
+export async function GET() {
+  ensureBootstrapped();
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: "Chưa đăng nhập." }, { status: 401 });
+  if (user.role !== "teacher") {
+    return NextResponse.json({ error: "Không có quyền truy cập." }, { status: 403 });
+  }
+
+  const db = getDb();
+  const curriculums = db
+    .prepare(
+      `SELECT c.*,
+              (SELECT COUNT(*) FROM curriculum_lessons cl WHERE cl.curriculum_id = c.id) as lesson_count,
+              (SELECT COUNT(*) FROM classes cls WHERE cls.curriculum_id = c.id) as class_count
+       FROM curriculums c
+       WHERE c.teacher_id = ?
+       ORDER BY c.created_at DESC`
+    )
+    .all(user.id);
+
+  return NextResponse.json({ curriculums });
+}
+
+export async function POST(req: Request) {
+  ensureBootstrapped();
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: "Chưa đăng nhập." }, { status: 401 });
+  if (user.role !== "teacher") {
+    return NextResponse.json({ error: "Chỉ giáo viên được tạo curriculum." }, { status: 403 });
+  }
+
+  const body = await req.json();
+  const parsed = createCurriculumSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "Dữ liệu curriculum chưa hợp lệ. Cần tên và ít nhất 1 buổi học." },
+      { status: 400 }
+    );
+  }
+
+  const db = getDb();
+  const now = new Date().toISOString();
+  const id = `curr-${crypto.randomUUID().slice(0, 8)}`;
+
+  db.prepare(
+    `INSERT INTO curriculums (id, teacher_id, name, description, is_demo, source_type, created_at, updated_at)
+     VALUES (?, ?, ?, ?, 0, ?, ?, ?)`
+  ).run(id, user.id, parsed.data.name.trim(), parsed.data.description.trim(), parsed.data.sourceType, now, now);
+
+  const insertLesson = db.prepare(
+    `INSERT INTO curriculum_lessons
+     (id, curriculum_id, order_index, title, skill, objectives, homework_suggestion, materials_url, materials_label, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  );
+
+  parsed.data.lessons.forEach((l, idx) => {
+    insertLesson.run(
+      `cl-tpl-${crypto.randomUUID().slice(0, 8)}`,
+      id,
+      idx + 1,
+      l.title.trim(),
+      l.skill,
+      l.objectives.trim(),
+      l.homeworkSuggestion.trim(),
+      l.materialsUrl.trim(),
+      l.materialsLabel.trim(),
+      now,
+      now
+    );
+  });
+
+  return NextResponse.json({ id }, { status: 201 });
+}

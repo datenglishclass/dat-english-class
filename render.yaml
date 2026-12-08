@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: dat-english-class
+    runtime: docker
+    plan: starter
+    region: singapore
+    healthCheckPath: /api/health
+    autoDeploy: true
+    disk:
+      name: dat-english-data
+      mountPath: /data
+      sizeGB: 5
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "3000"
+      - key: HOSTNAME
+        value: 0.0.0.0
+      - key: DATABASE_PATH
+        value: /data/dat-english-class.db
+      - key: PRIVATE_STORAGE_DIR
+        value: /data/private
+      - key: SESSION_SECRET
+        generateValue: true

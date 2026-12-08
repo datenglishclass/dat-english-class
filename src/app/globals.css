@@ -1,0 +1,280 @@
+@import "tailwindcss";
+
+:root {
+  --sky-cobalt: #226ce0;
+  --sky-bright: #3b8af0;
+  --sky-mist: #eef5ff;
+  --ink-navy: #10243f;
+  --ink-muted: #4b6584;
+  --meadow-green: #2eb872;
+  --sun-gold: #f5a623;
+  --surface: #ffffff;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--font-vietnam), system-ui, -apple-system, sans-serif;
+  color: var(--ink-navy);
+  background: linear-gradient(180deg, #eff6ff 0%, #f7faff 36%, #fcfdff 100%);
+  min-height: 100vh;
+}
+
+.font-editorial {
+  font-family: var(--font-editorial), Georgia, serif;
+}
+
+/* Luminous painterly cerulean sky banner used across Dashboard headers */
+.hero-aqua-gradient {
+  background-color: #256fe5;
+  background-image:
+    linear-gradient(
+      112deg,
+      rgba(18, 69, 170, 0.86) 0%,
+      rgba(37, 111, 229, 0.72) 55%,
+      rgba(86, 155, 245, 0.48) 100%
+    ),
+    url("/images/hero-ielts-journey.jpg");
+  background-size: cover;
+  background-position: center 18%;
+}
+
+/* Signature Deep Navy Pill CTA (matching Pathly "Get started free ->") */
+.btn-tangerine {
+  background: linear-gradient(180deg, #163054 0%, #0e2038 100%);
+  color: #ffffff;
+  box-shadow: 0 10px 24px -8px rgba(16, 36, 63, 0.55);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+
+.btn-tangerine:hover:not(:disabled) {
+  background: linear-gradient(180deg, #1d3d6a 0%, #132947 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 14px 28px -8px rgba(16, 36, 63, 0.65);
+}
+
+.btn-tangerine:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Secondary Sky-Blue Pill CTA */
+.btn-mint {
+  background: linear-gradient(180deg, #3381f2 0%, #2067d6 100%);
+  color: #ffffff;
+  box-shadow: 0 8px 20px -6px rgba(34, 108, 224, 0.45);
+  transition: transform 0.16s ease, filter 0.16s ease;
+}
+
+.btn-mint:hover:not(:disabled) {
+  filter: brightness(1.05);
+  transform: translateY(-1px);
+}
+
+/* Crisp Cloud-White Floating Card */
+.card-soft {
+  background: #ffffff;
+  border: 1px solid #dce8f8;
+  border-radius: 1.5rem;
+  box-shadow: 0 14px 34px -16px rgba(16, 36, 63, 0.12);
+}
+
+.pill-input {
+  background: #ffffff;
+  border: 1.5px solid #cfe0f4;
+  border-radius: 1rem;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.pill-input:focus {
+  outline: none;
+  border-color: #256fe5;
+  box-shadow: 0 0 0 3px rgba(37, 111, 229, 0.16);
+}
+
+/* Floating storybook progress card on the homepage hero */
+.storybook-float-card {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow:
+    0 22px 46px -14px rgba(16, 36, 63, 0.28),
+    0 6px 16px -4px rgba(34, 108, 224, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s ease;
+}
+
+.storybook-float-card:hover {
+  box-shadow:
+    0 28px 54px -12px rgba(16, 36, 63, 0.34),
+    0 8px 22px -4px rgba(37, 111, 229, 0.25);
+}
+
+/* ===== Spatial 3D & Staggered Hero Motion ===== */
+@keyframes heroRise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 26px, 0) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes pathDashFlow {
+  0% {
+    stroke-dashoffset: 64;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes sheenSweep {
+  0% {
+    transform: translateX(-140%) skewX(-24deg);
+  }
+  100% {
+    transform: translateX(260%) skewX(-24deg);
+  }
+}
+
+@keyframes cardFloat {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -7px, 0);
+  }
+}
+
+@keyframes flameWiggle {
+  0%,
+  100% {
+    transform: scale(1) rotate(-3deg);
+  }
+  50% {
+    transform: scale(1.1) rotate(4deg);
+  }
+}
+
+@keyframes badgeFloat {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+.animate-flame-wiggle {
+  animation: flameWiggle 1.8s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+
+.animate-badge-float {
+  animation: badgeFloat 3.4s ease-in-out infinite;
+}
+
+@keyframes stickerBob {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(-4deg);
+  }
+  50% {
+    transform: translate3d(0, -9px, 0) rotate(2deg);
+  }
+}
+
+@keyframes stickerWiggle {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(4deg) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -7px, 0) rotate(-3deg) scale(1.04);
+  }
+}
+
+@keyframes reactionRise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.5) rotate(-10deg);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(var(--rx, 10px), -28px, 0) scale(1.22) rotate(8deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--rx2, 24px), -140px, 0) scale(0.95) rotate(-14deg);
+  }
+}
+
+.animate-sticker-bob {
+  animation: stickerBob 3.8s ease-in-out infinite;
+}
+
+.animate-sticker-wiggle {
+  animation: stickerWiggle 4.2s ease-in-out infinite;
+}
+
+.animate-reaction-rise {
+  animation: reactionRise 1.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-hero-rise {
+  opacity: 0;
+  animation: heroRise 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-path-flow {
+  animation: pathDashFlow 2.6s linear infinite;
+}
+
+.animate-card-float {
+  animation: cardFloat 5.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.btn-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.28),
+    transparent
+  );
+  transform: translateX(-140%) skewX(-24deg);
+  pointer-events: none;
+}
+
+.btn-sheen:hover::after {
+  animation: sheenSweep 0.75s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-hero-rise {
+    opacity: 1 !important;
+    animation: none !important;
+    transform: none !important;
+  }
+  .animate-path-flow,
+  .animate-card-float,
+  .animate-flame-wiggle,
+  .animate-badge-float,
+  .animate-sticker-bob,
+  .animate-sticker-wiggle,
+  .animate-reaction-rise,
+  .btn-sheen:hover::after {
+    animation: none !important;
+  }
+}
