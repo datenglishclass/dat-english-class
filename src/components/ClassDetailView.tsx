@@ -547,7 +547,7 @@ export function ClassDetailView({ classId }: { classId: string }) {
               onClick={() => setActiveTab("curriculum")}
               className="inline-flex items-center gap-1 text-xs font-extrabold text-amber-800 hover:underline cursor-pointer"
             >
-              Xem tất cả trong Curriculum <ArrowRight className="h-3.5 w-3.5" />
+              Xem cả giáo trình <ArrowRight className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
@@ -632,7 +632,7 @@ export function ClassDetailView({ classId }: { classId: string }) {
           }`}
         >
           <BookOpen className="h-4 w-4" />
-          Tiến độ Curriculum ({data.lessons.length} buổi)
+          Tiến độ giáo trình ({data.lessons.length} buổi)
         </button>
         <button
           type="button"
@@ -866,7 +866,7 @@ export function ClassDetailView({ classId }: { classId: string }) {
         <div className="space-y-4">
           {data.lessons.length === 0 ? (
             <div className="card-soft p-8 text-center text-sm text-[#527182]">
-              Lớp này chưa được gắn curriculum.
+              Lớp này chưa được gắn giáo trình.
             </div>
           ) : (
             lessonWeeks.map((week) => {
@@ -882,7 +882,7 @@ export function ClassDetailView({ classId }: { classId: string }) {
                   <div className="flex items-center justify-between bg-[#f2fbfb] border-b border-[#d8eeee] px-5 py-2.5">
                     <div className="flex items-center gap-2">
                       <span className="rounded-full bg-[#163242] px-3 py-0.5 text-xs font-extrabold tracking-wide text-white">
-                        WEEK {week.weekNumber}
+                        Tuần {week.weekNumber}
                       </span>
                       <span className="text-xs font-semibold text-[#527182]">
                         {week.lessons.length} lessons
@@ -923,7 +923,7 @@ export function ClassDetailView({ classId }: { classId: string }) {
                           >
                             <div className="flex items-center gap-3 min-w-0">
                               <span className="shrink-0 rounded-xl bg-[#e6f7f6] border border-[#bde8e5] px-2.5 py-1 text-[12px] font-extrabold tracking-wide text-[#0f766e]">
-                                LESSON {lesson.order_index}
+                                Buổi {lesson.order_index}
                               </span>
                               <span className="truncate text-sm font-bold text-[#163242]">
                                 {formatCleanLessonTitle(lesson.title)}
@@ -1113,7 +1113,7 @@ export function ClassDetailView({ classId }: { classId: string }) {
                                         .filter((l) => l.id !== lesson.id)
                                         .map((l) => (
                                           <option key={l.id} value={l.id}>
-                                            Lesson {l.order_index}:{" "}
+                                            Buổi {l.order_index}:{" "}
                                             {formatCleanLessonTitle(l.title)}
                                           </option>
                                         ))}
@@ -1255,13 +1255,14 @@ export function ClassDetailView({ classId }: { classId: string }) {
         title="Xóa lớp này"
         description="Xóa lớp cùng toàn bộ bài tập, bài nộp, feedback và file ghi âm của lớp. Không khôi phục được."
         buttonLabel="Xóa lớp"
+        confirm={{
+          title: `Xóa lớp "${classInfo.name}"?`,
+          message:
+            "Toàn bộ bài tập, bài nộp, feedback và file ghi âm của lớp sẽ bị xóa. Không khôi phục được.",
+          confirmLabel: "Xóa lớp",
+          requireText: "XOA",
+        }}
         onConfirm={async () => {
-          const typed = window.prompt(
-            `Xóa lớp "${classInfo.name}" cùng toàn bộ bài tập, bài nộp, feedback và file ghi âm? Không khôi phục được.
-
-Gõ XOA để xác nhận:`
-          );
-          if (typed?.trim().toUpperCase() !== "XOA") return null;
           const res = await fetch(`/api/classes/${classId}`, { method: "DELETE" });
           if (res.ok) {
             window.location.href = "/teacher/classes";

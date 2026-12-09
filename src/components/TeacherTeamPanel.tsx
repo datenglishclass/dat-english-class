@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Users } from "lucide-react";
+import { askConfirm, type ConfirmOptions } from "./ConfirmDialog";
 
 type Teacher = {
   id: string;
@@ -57,13 +58,23 @@ export function TeacherTeamPanel() {
   }
 
   async function act(t: Teacher, action: "reset-password" | "lock" | "unlock") {
-    const ask =
+    const ask: ConfirmOptions | null =
       action === "lock"
-        ? `Khóa tài khoản ${t.name}? Thầy/cô sẽ bị đăng xuất và không vào được nữa. Lớp, bài chấm và feedback vẫn giữ nguyên.`
+        ? {
+            title: `Khóa tài khoản ${t.name}?`,
+            message:
+              "Thầy/cô sẽ bị đăng xuất và không vào được nữa. Lớp, bài chấm và feedback vẫn giữ nguyên.",
+            confirmLabel: "Khóa tài khoản",
+            tone: "danger",
+          }
         : action === "reset-password"
-          ? `Tạo mật khẩu mới cho ${t.name}? Mật khẩu cũ sẽ hết dùng được.`
+          ? {
+              title: `Tạo mật khẩu mới cho ${t.name}?`,
+              message: "Mật khẩu cũ sẽ hết dùng được.",
+              confirmLabel: "Tạo mật khẩu mới",
+            }
           : null;
-    if (ask && !window.confirm(ask)) return;
+    if (ask && !(await askConfirm(ask))) return;
     setError("");
     setNotice(null);
     const res = await fetch(`/api/teachers/${t.id}`, {
@@ -84,7 +95,7 @@ export function TeacherTeamPanel() {
 
   const field = "pill-input w-full px-3.5 py-2 text-sm";
   return (
-    <section className="card-soft max-w-2xl p-6 space-y-4">
+    <section className="card-soft w-full p-5 sm:p-6 space-y-4">
       <div>
         <h2 className="flex items-center gap-2 text-lg font-extrabold text-[#163242]">
           <Users className="h-5 w-5" />
@@ -137,7 +148,13 @@ export function TeacherTeamPanel() {
                 <button
                   type="button"
                   onClick={async () => {
-                    if (!window.confirm(`Xóa hẳn tài khoản ${t.name} (${t.email})?`)) return;
+                    const ok = await askConfirm({
+                      title: `Xóa hẳn tài khoản ${t.name}?`,
+                      message: `${t.email} sẽ không đăng nhập được nữa. Không khôi phục được.`,
+                      confirmLabel: "Xóa tài khoản",
+                      tone: "danger",
+                    });
+                    if (!ok) return;
                     setError("");
                     setNotice(null);
                     const res = await fetch(`/api/teachers/${t.id}`, { method: "DELETE" });

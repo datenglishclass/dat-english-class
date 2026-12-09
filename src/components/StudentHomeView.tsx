@@ -159,7 +159,7 @@ export function StudentHomeView() {
       const existing = map.get(key) ?? {
         key,
         label:
-          key === "other" ? "Bài giao thêm (Chưa gắn tuần)" : `WEEK ${key}`,
+          key === "other" ? "Bài giao thêm (Chưa gắn tuần)" : `Tuần ${key}`,
         items: [],
         actionCount: 0,
         doneCount: 0,
@@ -582,7 +582,7 @@ export function StudentHomeView() {
                             />
                             {item.lesson_order_index !== null && (
                               <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[12px] font-bold text-slate-600">
-                                LESSON {item.lesson_order_index}
+                                Buổi {item.lesson_order_index}
                               </span>
                             )}
                             {item.version_count > 1 && (

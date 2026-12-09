@@ -40,7 +40,7 @@ export function BackupPanel() {
   }
 
   return (
-    <section className="card-soft max-w-2xl p-6 space-y-4">
+    <section className="card-soft w-full p-5 sm:p-6 space-y-4">
       <div>
         <h2 className="flex items-center gap-2 text-lg font-extrabold text-[#163242]">
           <DatabaseBackup className="h-5 w-5" />

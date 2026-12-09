@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Be_Vietnam_Pro, Lora } from "next/font/google";
 import "./globals.css";
+import { ConfirmHost } from "@/components/ConfirmDialog";
 
 const beVietnamPro = Be_Vietnam_Pro({
   subsets: ["latin", "vietnamese"],
@@ -17,7 +18,7 @@ const lora = Lora({
 export const metadata: Metadata = {
   title: "DAT'S ENGLISH CLASS · Học IELTS nhẹ nhàng, tiến bộ mỗi ngày",
   description:
-    "Nền tảng dành cho giáo viên và học sinh IELTS: theo dõi lớp học, curriculum theo tuần, homework và chu trình feedback Speaking & Writing rõ ràng.",
+    "Nền tảng dành cho giáo viên và học sinh IELTS: theo dõi lớp học, giáo trình theo tuần, bài tập về nhà và chu trình feedback Speaking & Writing rõ ràng.",
   icons: {
     icon: "/images/dat-logo.png",
   },
@@ -32,6 +33,7 @@ export default function RootLayout({
     <html lang="vi" className={`${beVietnamPro.variable} ${lora.variable}`}>
       <body className="antialiased selection:bg-[#256fe5]/20 selection:text-[#10243f]">
         {children}
+        <ConfirmHost />
       </body>
     </html>
   );

@@ -136,7 +136,7 @@ export function TeacherClassesView() {
             className="inline-flex items-center gap-1.5 rounded-full bg-white/95 px-4 py-2.5 text-sm font-bold text-[#163242] shadow-sm hover:bg-white transition"
           >
             <BookOpen className="h-4 w-4 text-[#2ec4b6]" />
-            Quản lý Curriculum
+            Quản lý giáo trình
           </Link>
           <button
             type="button"
@@ -184,14 +184,14 @@ export function TeacherClassesView() {
 
             <div>
               <label className="block text-xs font-bold text-[#355464] mb-1">
-                Chọn Curriculum dùng cho lớp
+                Chọn giáo trình cho lớp
               </label>
               <select
                 value={curriculumId}
                 onChange={(e) => setCurriculumId(e.target.value)}
                 className="pill-input w-full px-3.5 py-2.5 text-sm bg-white"
               >
-                <option value="">-- Chưa gắn curriculum --</option>
+                <option value="">-- Chưa gắn giáo trình --</option>
                 {curriculums.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name} ({c.lesson_count} buổi)
@@ -314,7 +314,7 @@ export function TeacherClassesView() {
                 {cls.curriculum_name && (
                   <div className="rounded-2xl bg-[#f3fbfb] border border-[#d6eeee] px-3.5 py-2.5 text-xs flex items-center justify-between gap-2">
                     <span className="font-semibold text-[#355464] truncate">
-                      Curriculum: <strong className="text-[#163242]">{cls.curriculum_name}</strong>
+                      Giáo trình: <strong className="text-[#163242]">{cls.curriculum_name}</strong>
                     </span>
                     <span className="shrink-0 font-bold text-[#0f766e]">
                       {cls.taught_lessons}/{cls.total_lessons} buổi đã dạy

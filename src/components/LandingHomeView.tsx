@@ -196,13 +196,13 @@ export function LandingHomeView({
               Lớp học
             </Link>
             <Link href="/teacher/homework" className="hover:text-white transition">
-              Homework
+              Bài tập
             </Link>
             <Link
               href="/teacher/curriculums"
               className="hover:text-white transition"
             >
-              Curriculum
+              Giáo trình
             </Link>
             <Link
               href="/teacher/leaderboard"

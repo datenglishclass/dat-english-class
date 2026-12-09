@@ -242,7 +242,7 @@ export function CurriculumsView() {
       setPreviewLessons([]);
       await loadList();
       setSelectedId(json.id);
-      setStatusMsg("Đã lưu curriculum mới thành công!");
+      setStatusMsg("Đã lưu giáo trình mới!");
     }
   }
 
@@ -262,7 +262,7 @@ export function CurriculumsView() {
     setSaving(false);
     if (res.ok) {
       setStatusMsg(
-        "Đã cập nhật curriculum mẫu! Lịch sử các buổi đã dạy ở từng lớp vẫn được giữ nguyên."
+        "Đã cập nhật giáo trình mẫu! Lịch sử các buổi đã dạy ở từng lớp vẫn được giữ nguyên."
       );
       await loadList();
       await loadDetail(selectedDetail.curriculum.id);
@@ -274,13 +274,13 @@ export function CurriculumsView() {
       <div className="hero-aqua-gradient rounded-3xl p-6 text-white shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <p className="text-xs font-extrabold uppercase tracking-wider text-white/90">
-            Kho Curriculum dùng chung
+            Kho giáo trình dùng chung
           </p>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight mt-1">
-            Curriculum &amp; Nhập nhanh lộ trình
+            Giáo trình &amp; nhập nhanh lộ trình
           </h1>
           <p className="text-sm text-white/90 font-medium mt-1">
-            Dùng chung một curriculum cho nhiều lớp. Sửa mẫu không làm mất lịch sử các buổi đã ghi nhận.
+            Dùng chung một giáo trình cho nhiều lớp. Sửa mẫu không làm mất lịch sử các buổi đã ghi nhận.
           </p>
         </div>
 
@@ -298,7 +298,7 @@ export function CurriculumsView() {
             </>
           ) : (
             <>
-              <Plus className="h-4 w-4" /> Nhập Curriculum mới
+              <Plus className="h-4 w-4" /> Nhập giáo trình mới
             </>
           )}
         </button>
@@ -348,7 +348,7 @@ export function CurriculumsView() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold text-[#355464] mb-1">
-                Tên Curriculum *
+                Tên giáo trình *
               </label>
               <input
                 type="text"
@@ -417,7 +417,7 @@ export function CurriculumsView() {
                   onClick={handleConfirmImport}
                   className="btn-tangerine rounded-full px-5 py-2 text-xs font-extrabold cursor-pointer"
                 >
-                  {saving ? "Đang lưu..." : "Xác nhận & Lưu Curriculum"}
+                  {saving ? "Đang lưu..." : "Xác nhận & lưu giáo trình"}
                 </button>
               </div>
 
@@ -543,7 +543,7 @@ export function CurriculumsView() {
                       </h2>
                       {Boolean(selectedDetail.curriculum.is_demo) && (
                         <span className="rounded-full bg-[#fff3e4] border border-[#ffd8ad] px-2.5 py-0.5 text-xs font-extrabold text-[#c25e00]">
-                          Curriculum mẫu (Demo)
+                          Giáo trình mẫu (Demo)
                         </span>
                       )}
                     </div>
@@ -568,7 +568,7 @@ export function CurriculumsView() {
 
                 <div className="rounded-2xl bg-[#f1fafa] border border-[#cdeaea] px-4 py-2.5 text-xs text-[#355464]">
                   Các buổi đã ghi nhận là <strong>Đã dạy</strong> hoặc{" "}
-                  <strong>Dạy một phần</strong> ở từng lớp sẽ tự động khóa lịch sử, không bị ghi đè khi bạn chỉnh sửa curriculum mẫu.
+                  <strong>Dạy một phần</strong> ở từng lớp sẽ tự động khóa lịch sử, không bị ghi đè khi bạn chỉnh sửa giáo trình mẫu.
                 </div>
 
                 <div className="space-y-3">
@@ -670,13 +670,13 @@ export function CurriculumsView() {
                     }
                     className="w-full rounded-2xl border-2 border-dashed border-[#bfe3e3] py-3 text-xs font-extrabold text-[#0f766e] hover:bg-[#f2fafa] cursor-pointer"
                   >
-                    + Thêm buổi học vào curriculum mẫu
+                    + Thêm buổi học vào giáo trình mẫu
                   </button>
                 </div>
               </div>
             ) : (
               <div className="card-soft p-8 text-center text-sm text-[#527182]">
-                Chọn một curriculum ở bên trái để xem chi tiết.
+                Chọn một giáo trình ở bên trái để xem chi tiết.
               </div>
             )}
           </div>

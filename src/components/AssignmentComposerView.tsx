@@ -459,7 +459,7 @@ export function AssignmentComposerView({
 
             <div>
               <label className="block text-xs font-bold text-[#355464] mb-1">
-                Chủ đề / Buổi Curriculum (Topic)
+                Chủ đề / buổi trong giáo trình
               </label>
               <select
                 value={lessonId}
@@ -469,7 +469,7 @@ export function AssignmentComposerView({
                 <option value="">-- Không gắn buổi cụ thể --</option>
                 {lessons.map((l, idx) => (
                   <option key={l.id} value={l.id}>
-                    Week {Math.floor(idx / 2) + 1} · Lesson {l.order_index}:{" "}
+                    Tuần {Math.floor(idx / 2) + 1} · Buổi {l.order_index}:{" "}
                     {l.title.replace(/^(buổi|lesson)\s*\d+\s*[:.\-–—]\s*/i, "")}
                   </option>
                 ))}

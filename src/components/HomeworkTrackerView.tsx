@@ -101,7 +101,7 @@ export function HomeworkTrackerView() {
         item.week_number !== null ? item.week_number : "other";
       const existing = map.get(key) ?? {
         key,
-        label: key === "other" ? "Bài giao thêm (Chưa gắn tuần)" : `WEEK ${key}`,
+        label: key === "other" ? "Bài giao thêm (Chưa gắn tuần)" : `Tuần ${key}`,
         items: [],
         totalSubmitted: 0,
         totalAssigned: 0,
@@ -162,7 +162,7 @@ export function HomeworkTrackerView() {
             Theo dõi bài tập về nhà theo tuần
           </p>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight mt-1">
-            Bảng theo dõi Homework
+            Bảng theo dõi bài tập
           </h1>
           <p className="text-sm text-white/90 font-medium mt-1">
             Nắm ngay ai chưa làm, ai đã nộp và bài nào đang chờ chấm theo từng tuần học.
@@ -428,7 +428,7 @@ export function HomeworkTrackerView() {
                             />
                             {hw.lesson_order_index !== null && (
                               <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[12px] font-bold text-slate-600">
-                                LESSON {hw.lesson_order_index}
+                                Buổi {hw.lesson_order_index}
                               </span>
                             )}
                             {hw.due_date && (

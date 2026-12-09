@@ -13,7 +13,7 @@ const DEMO_ACCOUNTS = [
   {
     label: "Thầy Đạt (Giáo viên)",
     email: "teacher@datenglish.vn",
-    role: "Quản lý 2 lớp, Homework, Curriculum & Chấm bài",
+    role: "Quản lý 2 lớp, bài tập, giáo trình & chấm bài",
     badge: "GV",
     color: "#256FE5",
   },

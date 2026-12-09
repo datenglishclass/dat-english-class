@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Download, Printer, X } from "lucide-react";
+import { askConfirm } from "./ConfirmDialog";
 
 type Row = { name: string; email: string; targetBand?: string };
 type Result = {
@@ -143,6 +144,21 @@ code{font-size:15px;font-weight:700}</style><h1>DAT'S ENGLISH CLASS · ${escapeH
   }
 
   const created = results?.filter((r) => r.password).length ?? 0;
+
+  // Passwords are shown only once: closing (X or Đóng) asks first.
+  async function requestClose() {
+    if (
+      created > 0 &&
+      !(await askConfirm({
+        title: "Đã lưu mật khẩu chưa?",
+        message: "Đóng bảng này rồi sẽ không xem lại được mật khẩu của các em.",
+        confirmLabel: "Đã lưu, đóng",
+        cancelLabel: "Quay lại",
+      }))
+    )
+      return;
+    onClose();
+  }
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#163242]/45 p-4 backdrop-blur-xs">
       <div className="card-soft w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 space-y-4">
@@ -150,7 +166,8 @@ code{font-size:15px;font-weight:700}</style><h1>DAT'S ENGLISH CLASS · ${escapeH
           <h2 className="text-lg font-extrabold text-[#163242]">Thêm nhiều học sinh</h2>
           <button
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
+            aria-label="Đóng"
             className="rounded-full p-1.5 text-[#527182] hover:bg-[#eef9f9] cursor-pointer"
           >
             <X className="h-5 w-5" />
@@ -269,11 +286,7 @@ code{font-size:15px;font-weight:700}</style><h1>DAT'S ENGLISH CLASS · ${escapeH
               )}
               <button
                 type="button"
-                onClick={() => {
-                  if (created > 0 && !window.confirm("Đã chép / tải mật khẩu chưa? Đóng rồi sẽ không xem lại được."))
-                    return;
-                  onClose();
-                }}
+                onClick={requestClose}
                 className="btn-tangerine rounded-full px-5 py-2 text-xs font-extrabold cursor-pointer"
               >
                 Đóng

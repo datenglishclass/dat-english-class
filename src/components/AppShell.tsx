@@ -91,7 +91,7 @@ export function AppShell({
                   }`}
                 >
                   <ClipboardCheck className="h-4 w-4 text-[#2eb872]" />
-                  Homework
+                  Bài tập
                 </Link>
                 <Link
                   href="/teacher/curriculums"
@@ -102,7 +102,7 @@ export function AppShell({
                   }`}
                 >
                   <BookOpen className="h-4 w-4 text-[#f5a623]" />
-                  Curriculum
+                  Giáo trình
                 </Link>
                 <Link
                   href="/teacher/leaderboard"
@@ -218,7 +218,7 @@ export function AppShell({
                   : "bg-white text-[#4b6584] border border-[#dce8f8]"
               }`}
             >
-              Homework
+              Bài tập
             </Link>
             <Link
               href="/teacher/curriculums"
@@ -228,7 +228,7 @@ export function AppShell({
                   : "bg-white text-[#4b6584] border border-[#dce8f8]"
               }`}
             >
-              Curriculum
+              Giáo trình
             </Link>
             <Link
               href="/teacher/leaderboard"

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Trash2 } from "lucide-react";
+import { askConfirm, type ConfirmOptions } from "./ConfirmDialog";
 
 /**
  * Quiet, out-of-the-way home for an irreversible action (delete a class,
@@ -12,12 +13,15 @@ export function DangerZone({
   title,
   description,
   buttonLabel,
+  confirm,
   onConfirm,
 }: {
   title: string;
   description: string;
   buttonLabel: string;
-  /** Ask for confirmation and do the deletion; return an error text or null. */
+  /** What the confirmation dialog asks before anything is deleted */
+  confirm: ConfirmOptions;
+  /** Do the deletion; return an error text or null. */
   onConfirm: () => Promise<string | null>;
 }) {
   const [busy, setBusy] = useState(false);
@@ -36,6 +40,7 @@ export function DangerZone({
           disabled={busy}
           onClick={async () => {
             setError("");
+            if (!(await askConfirm({ tone: "danger", ...confirm }))) return;
             setBusy(true);
             const message = await onConfirm();
             setBusy(false);

@@ -171,7 +171,7 @@ async function getTeacherNotifications(
           ? "Cần xếp lịch ôn"
           : "Cần ôn lại bài",
       tone: "blue",
-      title: `Week ${weekNum} · Lesson ${lesson.order_index} (${lesson.class_name.split("·")[0].replace("Intensive", "").trim()})`,
+      title: `Tuần ${weekNum} · Buổi ${lesson.order_index} (${lesson.class_name.split("·")[0].replace("Intensive", "").trim()})`,
       subtitle: truncateText(lesson.review_needed_note || lesson.title, 50),
       href: `/teacher/classes/${lesson.class_id}`,
       meta: `Buổi ${lesson.order_index}`,
@@ -205,7 +205,7 @@ async function getTeacherNotifications(
       id: "teacher-missing-homework",
       badge: `${missingRows.length} bài chưa nộp`,
       tone: "green",
-      title: "Theo dõi Homework theo tuần",
+      title: "Theo dõi bài tập theo tuần",
       subtitle:
         remaining > 0
           ? `Chưa nộp: ${names} và ${remaining} lượt khác`
@@ -274,11 +274,11 @@ async function getTeacherNotifications(
       title:
         fallbackIdx === 4
           ? "Tạo bài tập mới cho lớp"
-          : "Kiểm tra lộ trình Curriculum",
+          : "Kiểm tra tiến độ giáo trình",
       subtitle:
         fallbackIdx === 4
           ? "Giao Writing Google Docs hoặc Speaking Part 1–3"
-          : "Quản lý tiến độ Week & 2 lessons mỗi tuần",
+          : "Quản lý tiến độ theo tuần, 2 buổi mỗi tuần",
       href: fallbackIdx === 4 ? "/teacher/homework" : "/teacher/curriculums",
       meta: "Sẵn sàng",
       icon: "sparkle",
@@ -495,7 +495,7 @@ async function getStudentNotifications(
         tone: "blue",
         title: classInfo.name,
         subtitle: classInfo.next_title
-          ? `Week ${weekNum}: ${truncateText(classInfo.next_title, 44)}`
+          ? `Tuần ${weekNum}: ${truncateText(classInfo.next_title, 44)}`
           : classInfo.schedule_label,
         href: "/student",
         meta: classInfo.schedule_label.split("·")[0]?.trim() || "Lịch học",
@@ -571,22 +571,22 @@ function getGuestNotifications(): HomeNotification[] {
     },
     {
       id: "guest-homework",
-      badge: "Homework theo tuần",
+      badge: "Bài tập theo tuần",
       tone: "amber",
       title: "Nhắc hạn nộp & bản sao Docs",
-      subtitle: "Theo dõi rõ ai đã làm, ai chưa nộp theo từng Week",
+      subtitle: "Theo dõi rõ ai đã làm, ai chưa nộp theo từng tuần",
       href: "/login",
       meta: "Google Docs",
       icon: "homework",
     },
     {
       id: "guest-curriculum",
-      badge: "Lộ trình Week",
+      badge: "Lộ trình theo tuần",
       tone: "blue",
       title: "Cập nhật buổi dạy & mục cần ôn",
-      subtitle: "Mỗi tuần 2 lessons gọn gàng, bám sát tiến độ từng lớp",
+      subtitle: "Mỗi tuần 2 buổi gọn gàng, bám sát tiến độ từng lớp",
       href: "/login",
-      meta: "Curriculum",
+      meta: "Giáo trình",
       icon: "calendar",
     },
   ];

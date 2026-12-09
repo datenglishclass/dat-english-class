@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { AssignmentStatusBadge, SkillBadge } from "./StatusBadge";
 import { DangerZone } from "./DangerZone";
+import { askConfirm } from "./ConfirmDialog";
 import type { FeedbackAnchor } from "@/lib/types";
 
 interface ProfileHistoryItem {
@@ -384,13 +385,13 @@ export function StudentProfileView({
         title="Xóa học sinh khỏi lớp"
         description="Bài nộp, feedback và file của em trong lớp này sẽ bị xóa. Nếu em không học lớp nào khác, tài khoản cũng bị xóa."
         buttonLabel="Xóa khỏi lớp"
+        confirm={{
+          title: `Xóa ${data.student.name} khỏi lớp?`,
+          message:
+            "Bài nộp, feedback và file của em trong lớp này sẽ bị xóa. Nếu em không học lớp nào khác, tài khoản cũng bị xóa. Không khôi phục được.",
+          confirmLabel: "Xóa khỏi lớp",
+        }}
         onConfirm={async () => {
-          if (
-            !window.confirm(
-              "Xóa học sinh này khỏi lớp? Bài nộp, feedback và file của em trong lớp này sẽ bị xóa. Nếu em không học lớp nào khác, tài khoản cũng bị xóa."
-            )
-          )
-            return null;
           const res = await fetch(`/api/classes/${classId}/students/${studentId}`, {
             method: "DELETE",
           });
@@ -416,7 +417,12 @@ function ResetPasswordButton({
   const [result, setResult] = useState<string | null>(null);
 
   async function reset() {
-    if (!window.confirm("Đặt mật khẩu mới cho học sinh này? Mật khẩu cũ sẽ hết dùng được.")) return;
+    const ok = await askConfirm({
+      title: "Đặt mật khẩu mới cho học sinh này?",
+      message: "Mật khẩu cũ sẽ hết dùng được.",
+      confirmLabel: "Đặt mật khẩu mới",
+    });
+    if (!ok) return;
     setBusy(true);
     const res = await fetch(
       `/api/classes/${classId}/students/${studentId}/reset-password`,
