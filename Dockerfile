@@ -10,6 +10,7 @@ RUN npm ci
 
 # 2. Build Next.js standalone production bundle
 FROM base AS builder
+ENV DOCKER_BUILD=1
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build

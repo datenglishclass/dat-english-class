@@ -1,11 +1,11 @@
 import crypto from "node:crypto";
-import fs from "node:fs";
 import path from "node:path";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ensureBootstrapped } from "@/lib/bootstrap";
 import { getAuthorizedStudentAssignment, getCurrentUser } from "@/lib/auth";
-import { getDb, getPrivateStorageDir } from "@/lib/db";
+import { execute, queryOne } from "@/lib/db";
+import { savePrivateFile } from "@/lib/storage";
 
 const MAX_FEEDBACK_FILE_BYTES = 25 * 1024 * 1024; // 25MB
 
@@ -37,7 +37,7 @@ export async function POST(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  ensureBootstrapped();
+  await ensureBootstrapped();
   const user = await getCurrentUser();
   if (!user || user.role !== "teacher") {
     return NextResponse.json(
@@ -47,7 +47,7 @@ export async function POST(
   }
 
   const { id: studentAssignmentId } = await context.params;
-  const authRow = getAuthorizedStudentAssignment(user, studentAssignmentId);
+  const authRow = await getAuthorizedStudentAssignment(user, studentAssignmentId);
   if (!authRow) {
     return NextResponse.json(
       { error: "Bạn không có quyền chấm bài tập này." },
@@ -92,38 +92,38 @@ export async function POST(
     );
   }
 
-  const db = getDb();
   const now = new Date().toISOString();
 
-  // Save uploaded Word/Doc/PDF graded file into private storage
+  // Save uploaded Word/Doc/PDF graded file into private storage (Supabase Storage or local)
   let feedbackFileId: string | null = parsed.data.existingFeedbackFileId ?? null;
   if (uploadedDocFile) {
     const ext = path.extname(uploadedDocFile.name || ".docx") || ".docx";
     const safeExt = ext.replace(/[^a-zA-Z0-9.]/g, "").slice(0, 10) || ".docx";
     const storageKey = `fb-${crypto.randomUUID()}${safeExt}`;
-    const destPath = path.join(getPrivateStorageDir(), storageKey);
+    const mimeType =
+      uploadedDocFile.type ||
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
     const arrayBuf = await uploadedDocFile.arrayBuffer();
-    fs.writeFileSync(destPath, Buffer.from(arrayBuf));
+    await savePrivateFile(storageKey, Buffer.from(arrayBuf), mimeType);
 
     feedbackFileId = `file-${crypto.randomUUID().slice(0, 8)}`;
-    db.prepare(
+    await execute(
       `INSERT INTO private_files (id, owner_student_id, class_id, student_assignment_id, original_name, mime_type, size_bytes, storage_key, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(
-      feedbackFileId,
-      authRow.student_id,
-      authRow.class_id,
-      studentAssignmentId,
-      uploadedDocFile.name || `feedback${safeExt}`,
-      uploadedDocFile.type ||
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-      uploadedDocFile.size,
-      storageKey,
-      now
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        feedbackFileId,
+        authRow.student_id,
+        authRow.class_id,
+        studentAssignmentId,
+        uploadedDocFile.name || `feedback${safeExt}`,
+        mimeType,
+        uploadedDocFile.size,
+        storageKey,
+        now,
+      ]
     );
   }
 
-  // Sanitize criteria scores: NEVER coerce empty to 0; keep null/omit if empty!
   let sanitizedScores: Record<string, number | null> | null = null;
   if (parsed.data.criteriaScores) {
     const cleaned: Record<string, number | null> = {};
@@ -162,18 +162,17 @@ export async function POST(
 
   let feedbackId = parsed.data.feedbackId;
   if (feedbackId) {
-    const exists = db
-      .prepare(
-        "SELECT id FROM feedbacks WHERE id = ? AND student_assignment_id = ?"
-      )
-      .get(feedbackId, studentAssignmentId);
+    const exists = await queryOne(
+      "SELECT id FROM feedbacks WHERE id = ? AND student_assignment_id = ?",
+      [feedbackId, studentAssignmentId]
+    );
     if (!exists) {
       feedbackId = undefined;
     }
   }
 
   if (feedbackId) {
-    db.prepare(
+    await execute(
       `UPDATE feedbacks
        SET submission_version_id = ?,
            status = ?,
@@ -188,47 +187,49 @@ export async function POST(
            feedback_file_id = COALESCE(?, feedback_file_id),
            sent_at = COALESCE(?, sent_at),
            updated_at = ?
-       WHERE id = ?`
-    ).run(
-      parsed.data.submissionVersionId ?? null,
-      parsed.data.status,
-      parsed.data.strengths.trim(),
-      parsed.data.areasToImprove.trim(),
-      parsed.data.nextActionGoal.trim(),
-      anchorsJson,
-      scoresJson,
-      parsed.data.requireRevision ? 1 : 0,
-      parsed.data.recheckOutcome ?? null,
-      parsed.data.teacherPrivateNote.trim(),
-      feedbackFileId,
-      sentAt,
-      now,
-      feedbackId
+       WHERE id = ?`,
+      [
+        parsed.data.submissionVersionId ?? null,
+        parsed.data.status,
+        parsed.data.strengths.trim(),
+        parsed.data.areasToImprove.trim(),
+        parsed.data.nextActionGoal.trim(),
+        anchorsJson,
+        scoresJson,
+        parsed.data.requireRevision ? 1 : 0,
+        parsed.data.recheckOutcome ?? null,
+        parsed.data.teacherPrivateNote.trim(),
+        feedbackFileId,
+        sentAt,
+        now,
+        feedbackId,
+      ]
     );
   } else {
     feedbackId = `fb-${crypto.randomUUID().slice(0, 8)}`;
-    db.prepare(
+    await execute(
       `INSERT INTO feedbacks
        (id, student_assignment_id, submission_version_id, teacher_id, status, strengths, areas_to_improve, next_action_goal, anchors_json, criteria_scores_json, require_revision, recheck_outcome, teacher_private_note, feedback_file_id, sent_at, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(
-      feedbackId,
-      studentAssignmentId,
-      parsed.data.submissionVersionId ?? null,
-      user.id,
-      parsed.data.status,
-      parsed.data.strengths.trim(),
-      parsed.data.areasToImprove.trim(),
-      parsed.data.nextActionGoal.trim(),
-      anchorsJson,
-      scoresJson,
-      parsed.data.requireRevision ? 1 : 0,
-      parsed.data.recheckOutcome ?? null,
-      parsed.data.teacherPrivateNote.trim(),
-      feedbackFileId,
-      sentAt,
-      now,
-      now
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        feedbackId,
+        studentAssignmentId,
+        parsed.data.submissionVersionId ?? null,
+        user.id,
+        parsed.data.status,
+        parsed.data.strengths.trim(),
+        parsed.data.areasToImprove.trim(),
+        parsed.data.nextActionGoal.trim(),
+        anchorsJson,
+        scoresJson,
+        parsed.data.requireRevision ? 1 : 0,
+        parsed.data.recheckOutcome ?? null,
+        parsed.data.teacherPrivateNote.trim(),
+        feedbackFileId,
+        sentAt,
+        now,
+        now,
+      ]
     );
   }
 
@@ -244,9 +245,10 @@ export async function POST(
       newAssignmentStatus = "completed";
     }
 
-    db.prepare(
-      "UPDATE student_assignments SET status = ?, updated_at = ? WHERE id = ?"
-    ).run(newAssignmentStatus, now, studentAssignmentId);
+    await execute(
+      "UPDATE student_assignments SET status = ?, updated_at = ? WHERE id = ?",
+      [newAssignmentStatus, now, studentAssignmentId]
+    );
   }
 
   return NextResponse.json({

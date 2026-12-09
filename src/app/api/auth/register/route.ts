@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ensureBootstrapped } from "@/lib/bootstrap";
-import { getDb } from "@/lib/db";
+import { execute, queryAll, queryOne } from "@/lib/db";
 import { createSession, hashPassword } from "@/lib/auth";
 
 const registerSchema = z.object({
@@ -15,7 +15,7 @@ const registerSchema = z.object({
 const COLORS = ["#38C6BD", "#FF9F38", "#4EA8DE", "#10B981", "#F59E0B", "#EC4899"];
 
 export async function POST(req: Request) {
-  ensureBootstrapped();
+  await ensureBootstrapped();
   try {
     const body = await req.json();
     const parsed = registerSchema.safeParse(body);
@@ -26,11 +26,11 @@ export async function POST(req: Request) {
       );
     }
 
-    const db = getDb();
     const email = parsed.data.email.trim().toLowerCase();
-    const existing = db
-      .prepare("SELECT id FROM users WHERE lower(email) = ?")
-      .get(email);
+    const existing = await queryOne(
+      "SELECT id FROM users WHERE lower(email) = ?",
+      [email]
+    );
     if (existing) {
       return NextResponse.json(
         { error: "Email này đã được đăng ký." },
@@ -40,9 +40,10 @@ export async function POST(req: Request) {
 
     let joinedClass: { id: string; name: string } | undefined;
     if (parsed.data.inviteCode?.trim()) {
-      joinedClass = db
-        .prepare("SELECT id, name FROM classes WHERE upper(invite_code) = upper(?)")
-        .get(parsed.data.inviteCode.trim()) as { id: string; name: string } | undefined;
+      joinedClass = await queryOne<{ id: string; name: string }>(
+        "SELECT id, name FROM classes WHERE upper(invite_code) = upper(?)",
+        [parsed.data.inviteCode.trim()]
+      );
       if (!joinedClass) {
         return NextResponse.json(
           { error: "Mã mời lớp học không tồn tại. Vui lòng kiểm tra lại với giáo viên." },
@@ -55,24 +56,26 @@ export async function POST(req: Request) {
     const now = new Date().toISOString();
     const color = COLORS[Math.floor(Math.random() * COLORS.length)];
 
-    db.prepare(
-      "INSERT INTO users (id, email, name, role, password_hash, avatar_color, created_at) VALUES (?, ?, ?, 'student', ?, ?, ?)"
-    ).run(userId, email, parsed.data.name.trim(), hashPassword(parsed.data.password), color, now);
+    await execute(
+      "INSERT INTO users (id, email, name, role, password_hash, avatar_color, created_at) VALUES (?, ?, ?, 'student', ?, ?, ?)",
+      [userId, email, parsed.data.name.trim(), hashPassword(parsed.data.password), color, now]
+    );
 
     if (joinedClass) {
-      db.prepare(
-        "INSERT OR IGNORE INTO class_enrollments (id, class_id, student_id, joined_at) VALUES (?, ?, ?, ?)"
-      ).run(`enr-${crypto.randomUUID().slice(0, 8)}`, joinedClass.id, userId, now);
+      await execute(
+        "INSERT INTO class_enrollments (id, class_id, student_id, joined_at) VALUES (?, ?, ?, ?) ON CONFLICT (class_id, student_id) DO NOTHING",
+        [`enr-${crypto.randomUUID().slice(0, 8)}`, joinedClass.id, userId, now]
+      );
 
-      // Attach existing class-wide assignments
-      const classAssignments = db
-        .prepare("SELECT id FROM assignments WHERE class_id = ? AND student_id IS NULL")
-        .all(joinedClass.id) as { id: string }[];
-      const insertSA = db.prepare(
-        "INSERT OR IGNORE INTO student_assignments (id, assignment_id, student_id, class_id, status, updated_at) VALUES (?, ?, ?, ?, 'not_submitted', ?)"
+      const classAssignments = await queryAll<{ id: string }>(
+        "SELECT id FROM assignments WHERE class_id = ? AND student_id IS NULL",
+        [joinedClass.id]
       );
       for (const a of classAssignments) {
-        insertSA.run(`sa-${crypto.randomUUID().slice(0, 8)}`, a.id, userId, joinedClass.id, now);
+        await execute(
+          "INSERT INTO student_assignments (id, assignment_id, student_id, class_id, status, updated_at) VALUES (?, ?, ?, ?, 'not_submitted', ?) ON CONFLICT (assignment_id, student_id) DO NOTHING",
+          [`sa-${crypto.randomUUID().slice(0, 8)}`, a.id, userId, joinedClass.id, now]
+        );
       }
     }
 

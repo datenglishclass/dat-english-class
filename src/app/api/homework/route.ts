@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { ensureBootstrapped } from "@/lib/bootstrap";
 import { getCurrentUser } from "@/lib/auth";
-import { getDb } from "@/lib/db";
+import { queryAll } from "@/lib/db";
 
 interface RawAssignment {
   id: string;
@@ -29,46 +29,49 @@ interface RawStudentRow {
 }
 
 export async function GET() {
-  ensureBootstrapped();
+  await ensureBootstrapped();
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Chưa đăng nhập." }, { status: 401 });
   if (user.role !== "teacher") {
-    return NextResponse.json({ error: "Chỉ giáo viên được xem trang này." }, { status: 403 });
+    return NextResponse.json(
+      { error: "Chỉ giáo viên được xem trang này." },
+      { status: 403 }
+    );
   }
 
-  const db = getDb();
-  const classes = db
-    .prepare(
-      "SELECT id, name, target_band FROM classes WHERE teacher_id = ? ORDER BY created_at DESC"
-    )
-    .all(user.id) as Array<{ id: string; name: string; target_band: string | null }>;
+  const classes = await queryAll<{
+    id: string;
+    name: string;
+    target_band: string | null;
+  }>(
+    "SELECT id, name, target_band FROM classes WHERE teacher_id = ? ORDER BY created_at DESC",
+    [user.id]
+  );
 
-  const assignments = db
-    .prepare(
-      `SELECT a.id, a.class_id, c.name as class_name, a.class_lesson_id,
-              cl.order_index as lesson_order_index, cl.title as lesson_title,
-              a.title, a.skill, a.part_or_task, a.due_date, a.created_at
-       FROM assignments a
-       JOIN classes c ON c.id = a.class_id
-       LEFT JOIN class_lessons cl ON cl.id = a.class_lesson_id
-       WHERE c.teacher_id = ?
-       ORDER BY COALESCE(cl.order_index, 999) ASC, a.created_at DESC`
-    )
-    .all(user.id) as unknown as RawAssignment[];
+  const assignments = await queryAll<RawAssignment>(
+    `SELECT a.id, a.class_id, c.name as class_name, a.class_lesson_id,
+            cl.order_index as lesson_order_index, cl.title as lesson_title,
+            a.title, a.skill, a.part_or_task, a.due_date, a.created_at
+     FROM assignments a
+     JOIN classes c ON c.id = a.class_id
+     LEFT JOIN class_lessons cl ON cl.id = a.class_lesson_id
+     WHERE c.teacher_id = ?
+     ORDER BY COALESCE(cl.order_index, 999) ASC, a.created_at DESC`,
+    [user.id]
+  );
 
-  const studentRows = db
-    .prepare(
-      `SELECT sa.id as student_assignment_id, sa.assignment_id, sa.student_id,
-              u.name as student_name, u.avatar_color as student_avatar_color,
-              sa.status, sa.updated_at,
-              (SELECT COUNT(*) FROM submission_versions sv WHERE sv.student_assignment_id = sa.id) as version_count
-       FROM student_assignments sa
-       JOIN classes c ON c.id = sa.class_id
-       JOIN users u ON u.id = sa.student_id
-       WHERE c.teacher_id = ?
-       ORDER BY u.name ASC`
-    )
-    .all(user.id) as unknown as RawStudentRow[];
+  const studentRows = await queryAll<RawStudentRow>(
+    `SELECT sa.id as student_assignment_id, sa.assignment_id, sa.student_id,
+            u.name as student_name, u.avatar_color as student_avatar_color,
+            sa.status, sa.updated_at,
+            (SELECT COUNT(*) FROM submission_versions sv WHERE sv.student_assignment_id = sa.id) as version_count
+     FROM student_assignments sa
+     JOIN classes c ON c.id = sa.class_id
+     JOIN users u ON u.id = sa.student_id
+     WHERE c.teacher_id = ?
+     ORDER BY u.name ASC`,
+    [user.id]
+  );
 
   const rowsByAsg = new Map<string, RawStudentRow[]>();
   for (const r of studentRows) {
@@ -86,7 +89,6 @@ export async function GET() {
     );
     const completed = rows.filter((r) => r.status === "completed");
 
-    // 2 lessons per week: Lesson 1-2 => Week 1, Lesson 3-4 => Week 2, ...
     const weekNumber =
       a.lesson_order_index !== null
         ? Math.ceil(a.lesson_order_index / 2)

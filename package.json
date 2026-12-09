@@ -11,9 +11,12 @@
     "seed": "node --experimental-strip-types scripts/seed.ts"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
+    "@types/pg": "^8.23.1",
     "@types/three": "^0.187.0",
     "lucide-react": "^0.511.0",
     "next": "^15.3.2",
+    "pg": "^8.23.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "three": "^0.187.0",

@@ -1,8 +1,26 @@
 import fs from "node:fs";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import pg from "pg";
 
-let dbInstance: DatabaseSync | null = null;
+// Parse PostgreSQL int8 (BIGINT, e.g. COUNT(*)/SUM) as JS numbers for parity with SQLite
+pg.types.setTypeParser(20, (val: string) => parseInt(val, 10));
+
+type SqliteDb = {
+  exec: (sql: string) => void;
+  prepare: (sql: string) => {
+    all: (...params: unknown[]) => unknown[];
+    get: (...params: unknown[]) => unknown;
+    run: (...params: unknown[]) => { changes?: number | bigint };
+  };
+};
+
+let pgPool: pg.Pool | null = null;
+let sqliteInstance: SqliteDb | null = null;
+let initPromise: Promise<void> | null = null;
+
+export function isPostgresMode(): boolean {
+  return Boolean(process.env.DATABASE_URL && process.env.DATABASE_URL.trim());
+}
 
 export function getDatabasePath(): string {
   const configured = process.env.DATABASE_PATH || "./data/dat-english-class.db";
@@ -11,225 +29,235 @@ export function getDatabasePath(): string {
     : path.resolve(process.cwd(), configured);
 }
 
-export function getPrivateStorageDir(): string {
-  const configured = process.env.PRIVATE_STORAGE_DIR || "./storage/private";
-  const resolved = path.isAbsolute(configured)
-    ? configured
-    : path.resolve(process.cwd(), configured);
-  if (!fs.existsSync(resolved)) {
-    fs.mkdirSync(resolved, { recursive: true });
+/**
+ * Converts SQLite-style `?` placeholders into PostgreSQL `$1, $2, ...`
+ * while safely ignoring `?` inside single-quoted SQL string literals.
+ */
+function toPostgresParams(sql: string): string {
+  let out = "";
+  let idx = 0;
+  let inSingle = false;
+  for (let i = 0; i < sql.length; i++) {
+    const ch = sql[i];
+    if (ch === "'") {
+      out += ch;
+      if (inSingle && sql[i + 1] === "'") {
+        out += "'";
+        i++;
+      } else {
+        inSingle = !inSingle;
+      }
+      continue;
+    }
+    if (!inSingle && ch === "?") {
+      idx += 1;
+      out += `$${idx}`;
+    } else {
+      out += ch;
+    }
   }
-  return resolved;
+  return out;
 }
 
-export function getDb(): DatabaseSync {
-  if (dbInstance) return dbInstance;
+function getPgPool(): pg.Pool {
+  if (pgPool) return pgPool;
+  const url = process.env.DATABASE_URL!.trim();
+  const isLocalPg =
+    url.includes("localhost") || url.includes("127.0.0.1");
+  pgPool = new pg.Pool({
+    connectionString: url,
+    max: 10,
+    idleTimeoutMillis: 20_000,
+    connectionTimeoutMillis: 15_000,
+    ssl: isLocalPg ? undefined : { rejectUnauthorized: false },
+  });
+  return pgPool;
+}
 
+async function getSqliteDb(): Promise<SqliteDb> {
+  if (sqliteInstance) return sqliteInstance;
   const dbPath = getDatabasePath();
   const dir = path.dirname(dbPath);
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }
-
-  const db = new DatabaseSync(dbPath);
+  const sqliteMod = await import("node:sqlite");
+  const db = new sqliteMod.DatabaseSync(dbPath) as unknown as SqliteDb;
   db.exec("PRAGMA foreign_keys = ON;");
   db.exec("PRAGMA journal_mode = WAL;");
-  initializeSchema(db);
-  dbInstance = db;
+  sqliteInstance = db;
   return db;
 }
 
-export function initializeSchema(db: DatabaseSync): void {
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS users (
-      id TEXT PRIMARY KEY,
-      email TEXT NOT NULL UNIQUE,
-      name TEXT NOT NULL,
-      role TEXT NOT NULL CHECK(role IN ('teacher', 'student')),
-      password_hash TEXT NOT NULL,
-      avatar_color TEXT NOT NULL DEFAULT '#38C6BD',
-      created_at TEXT NOT NULL
-    );
+const SCHEMA_STATEMENTS: string[] = [
+  `CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    role TEXT NOT NULL CHECK(role IN ('teacher', 'student')),
+    password_hash TEXT NOT NULL,
+    avatar_color TEXT NOT NULL DEFAULT '#38C6BD',
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS sessions (
+    token TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS curriculums (
+    id TEXT PRIMARY KEY,
+    teacher_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    is_demo INTEGER NOT NULL DEFAULT 0,
+    source_type TEXT NOT NULL DEFAULT 'blank',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS curriculum_lessons (
+    id TEXT PRIMARY KEY,
+    curriculum_id TEXT NOT NULL REFERENCES curriculums(id) ON DELETE CASCADE,
+    order_index INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    skill TEXT NOT NULL CHECK(skill IN ('speaking', 'writing', 'mixed')),
+    objectives TEXT NOT NULL DEFAULT '',
+    homework_suggestion TEXT NOT NULL DEFAULT '',
+    materials_url TEXT NOT NULL DEFAULT '',
+    materials_label TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS classes (
+    id TEXT PRIMARY KEY,
+    teacher_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    curriculum_id TEXT NOT NULL REFERENCES curriculums(id) ON DELETE RESTRICT,
+    name TEXT NOT NULL,
+    target_band TEXT NOT NULL DEFAULT '6.5',
+    schedule_label TEXT NOT NULL DEFAULT '',
+    invite_code TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS class_enrollments (
+    id TEXT PRIMARY KEY,
+    class_id TEXT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+    student_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    target_band TEXT,
+    joined_at TEXT NOT NULL,
+    UNIQUE(class_id, student_id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS class_lessons (
+    id TEXT PRIMARY KEY,
+    class_id TEXT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+    curriculum_lesson_id TEXT REFERENCES curriculum_lessons(id) ON DELETE SET NULL,
+    order_index INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    skill TEXT NOT NULL CHECK(skill IN ('speaking', 'writing', 'mixed')),
+    objectives TEXT NOT NULL DEFAULT '',
+    homework_suggestion TEXT NOT NULL DEFAULT '',
+    materials_url TEXT NOT NULL DEFAULT '',
+    materials_label TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'not_taught' CHECK(status IN ('not_taught', 'partially_taught', 'taught')),
+    taught_date TEXT,
+    teacher_private_note TEXT NOT NULL DEFAULT '',
+    review_needed_note TEXT NOT NULL DEFAULT '',
+    review_target_lesson_id TEXT,
+    review_needs_scheduling INTEGER NOT NULL DEFAULT 0,
+    history_locked INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS assignments (
+    id TEXT PRIMARY KEY,
+    class_id TEXT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+    class_lesson_id TEXT REFERENCES class_lessons(id) ON DELETE SET NULL,
+    student_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    prompt TEXT NOT NULL DEFAULT '',
+    skill TEXT NOT NULL CHECK(skill IN ('speaking', 'writing')),
+    part_or_task TEXT NOT NULL DEFAULT '',
+    due_date TEXT,
+    template_doc_url TEXT NOT NULL DEFAULT '',
+    template_doc_title TEXT NOT NULL DEFAULT '',
+    make_copy_per_student INTEGER NOT NULL DEFAULT 0,
+    created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS student_assignments (
+    id TEXT PRIMARY KEY,
+    assignment_id TEXT NOT NULL REFERENCES assignments(id) ON DELETE CASCADE,
+    student_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    class_id TEXT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+    status TEXT NOT NULL DEFAULT 'not_submitted' CHECK(status IN (
+      'not_submitted',
+      'pending_feedback',
+      'revision_requested',
+      'pending_recheck',
+      'completed'
+    )),
+    student_doc_url TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL,
+    UNIQUE(assignment_id, student_id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS private_files (
+    id TEXT PRIMARY KEY,
+    owner_student_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    class_id TEXT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+    student_assignment_id TEXT NOT NULL REFERENCES student_assignments(id) ON DELETE CASCADE,
+    original_name TEXT NOT NULL,
+    mime_type TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL,
+    storage_key TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS submission_versions (
+    id TEXT PRIMARY KEY,
+    student_assignment_id TEXT NOT NULL REFERENCES student_assignments(id) ON DELETE CASCADE,
+    version_number INTEGER NOT NULL,
+    content_text TEXT NOT NULL DEFAULT '',
+    external_url TEXT NOT NULL DEFAULT '',
+    audio_file_id TEXT REFERENCES private_files(id) ON DELETE SET NULL,
+    submitted_at TEXT NOT NULL,
+    created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE
+  )`,
+  `CREATE TABLE IF NOT EXISTS feedbacks (
+    id TEXT PRIMARY KEY,
+    student_assignment_id TEXT NOT NULL REFERENCES student_assignments(id) ON DELETE CASCADE,
+    submission_version_id TEXT REFERENCES submission_versions(id) ON DELETE SET NULL,
+    teacher_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft', 'sent')),
+    strengths TEXT NOT NULL DEFAULT '',
+    areas_to_improve TEXT NOT NULL DEFAULT '',
+    next_action_goal TEXT NOT NULL DEFAULT '',
+    anchors_json TEXT NOT NULL DEFAULT '[]',
+    criteria_scores_json TEXT,
+    require_revision INTEGER NOT NULL DEFAULT 0,
+    recheck_outcome TEXT CHECK(recheck_outcome IN ('improved', 'needs_more_practice') OR recheck_outcome IS NULL),
+    teacher_private_note TEXT NOT NULL DEFAULT '',
+    feedback_file_id TEXT REFERENCES private_files(id) ON DELETE SET NULL,
+    sent_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS student_streaks (
+    student_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    current_streak INTEGER NOT NULL DEFAULT 0,
+    longest_streak INTEGER NOT NULL DEFAULT 0,
+    last_active_date TEXT,
+    total_active_days INTEGER NOT NULL DEFAULT 0,
+    active_dates_json TEXT NOT NULL DEFAULT '[]',
+    updated_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_classes_teacher ON classes(teacher_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_enrollments_student ON class_enrollments(student_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_class_lessons_class ON class_lessons(class_id, order_index)`,
+  `CREATE INDEX IF NOT EXISTS idx_student_assignments_class ON student_assignments(class_id, status)`,
+  `CREATE INDEX IF NOT EXISTS idx_student_assignments_student ON student_assignments(student_id, status)`,
+  `CREATE INDEX IF NOT EXISTS idx_feedbacks_sa ON feedbacks(student_assignment_id, status)`,
+  `CREATE INDEX IF NOT EXISTS idx_streaks_current ON student_streaks(current_streak DESC, longest_streak DESC)`,
+];
 
-    CREATE TABLE IF NOT EXISTS sessions (
-      token TEXT PRIMARY KEY,
-      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      expires_at TEXT NOT NULL,
-      created_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS curriculums (
-      id TEXT PRIMARY KEY,
-      teacher_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      name TEXT NOT NULL,
-      description TEXT NOT NULL DEFAULT '',
-      is_demo INTEGER NOT NULL DEFAULT 0,
-      source_type TEXT NOT NULL DEFAULT 'manual',
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS curriculum_lessons (
-      id TEXT PRIMARY KEY,
-      curriculum_id TEXT NOT NULL REFERENCES curriculums(id) ON DELETE CASCADE,
-      order_index INTEGER NOT NULL,
-      title TEXT NOT NULL,
-      skill TEXT NOT NULL DEFAULT 'mixed' CHECK(skill IN ('speaking', 'writing', 'mixed')),
-      objectives TEXT NOT NULL DEFAULT '',
-      homework_suggestion TEXT NOT NULL DEFAULT '',
-      materials_url TEXT NOT NULL DEFAULT '',
-      materials_label TEXT NOT NULL DEFAULT '',
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS classes (
-      id TEXT PRIMARY KEY,
-      teacher_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      curriculum_id TEXT REFERENCES curriculums(id) ON DELETE SET NULL,
-      name TEXT NOT NULL,
-      target_band TEXT,
-      schedule_label TEXT NOT NULL DEFAULT '',
-      invite_code TEXT NOT NULL UNIQUE,
-      created_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS class_enrollments (
-      id TEXT PRIMARY KEY,
-      class_id TEXT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
-      student_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      target_band TEXT,
-      joined_at TEXT NOT NULL,
-      UNIQUE(class_id, student_id)
-    );
-
-    CREATE TABLE IF NOT EXISTS class_lessons (
-      id TEXT PRIMARY KEY,
-      class_id TEXT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
-      curriculum_lesson_id TEXT REFERENCES curriculum_lessons(id) ON DELETE SET NULL,
-      order_index INTEGER NOT NULL,
-      title TEXT NOT NULL,
-      skill TEXT NOT NULL DEFAULT 'mixed' CHECK(skill IN ('speaking', 'writing', 'mixed')),
-      objectives TEXT NOT NULL DEFAULT '',
-      homework_suggestion TEXT NOT NULL DEFAULT '',
-      materials_url TEXT NOT NULL DEFAULT '',
-      materials_label TEXT NOT NULL DEFAULT '',
-      status TEXT NOT NULL DEFAULT 'not_taught' CHECK(status IN ('not_taught', 'partially_taught', 'taught')),
-      taught_date TEXT,
-      teacher_private_note TEXT NOT NULL DEFAULT '',
-      review_needed_note TEXT NOT NULL DEFAULT '',
-      review_target_lesson_id TEXT REFERENCES class_lessons(id) ON DELETE SET NULL,
-      review_needs_scheduling INTEGER NOT NULL DEFAULT 0,
-      history_locked INTEGER NOT NULL DEFAULT 0,
-      updated_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS assignments (
-      id TEXT PRIMARY KEY,
-      class_id TEXT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
-      class_lesson_id TEXT REFERENCES class_lessons(id) ON DELETE SET NULL,
-      student_id TEXT REFERENCES users(id) ON DELETE CASCADE,
-      title TEXT NOT NULL,
-      prompt TEXT NOT NULL,
-      skill TEXT NOT NULL CHECK(skill IN ('speaking', 'writing')),
-      part_or_task TEXT NOT NULL,
-      due_date TEXT,
-      created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      created_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS student_assignments (
-      id TEXT PRIMARY KEY,
-      assignment_id TEXT NOT NULL REFERENCES assignments(id) ON DELETE CASCADE,
-      student_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      class_id TEXT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
-      status TEXT NOT NULL DEFAULT 'not_submitted' CHECK(status IN (
-        'not_submitted',
-        'pending_feedback',
-        'revision_requested',
-        'pending_recheck',
-        'completed'
-      )),
-      updated_at TEXT NOT NULL,
-      UNIQUE(assignment_id, student_id)
-    );
-
-    CREATE TABLE IF NOT EXISTS private_files (
-      id TEXT PRIMARY KEY,
-      owner_student_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      class_id TEXT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
-      student_assignment_id TEXT NOT NULL REFERENCES student_assignments(id) ON DELETE CASCADE,
-      original_name TEXT NOT NULL,
-      mime_type TEXT NOT NULL,
-      size_bytes INTEGER NOT NULL,
-      storage_key TEXT NOT NULL UNIQUE,
-      created_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS submission_versions (
-      id TEXT PRIMARY KEY,
-      student_assignment_id TEXT NOT NULL REFERENCES student_assignments(id) ON DELETE CASCADE,
-      version_number INTEGER NOT NULL,
-      content_text TEXT NOT NULL DEFAULT '',
-      external_url TEXT NOT NULL DEFAULT '',
-      audio_file_id TEXT REFERENCES private_files(id) ON DELETE SET NULL,
-      submitted_at TEXT NOT NULL,
-      created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE
-    );
-
-    CREATE TABLE IF NOT EXISTS feedbacks (
-      id TEXT PRIMARY KEY,
-      student_assignment_id TEXT NOT NULL REFERENCES student_assignments(id) ON DELETE CASCADE,
-      submission_version_id TEXT REFERENCES submission_versions(id) ON DELETE SET NULL,
-      teacher_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft', 'sent')),
-      strengths TEXT NOT NULL DEFAULT '',
-      areas_to_improve TEXT NOT NULL DEFAULT '',
-      next_action_goal TEXT NOT NULL DEFAULT '',
-      anchors_json TEXT NOT NULL DEFAULT '[]',
-      criteria_scores_json TEXT,
-      require_revision INTEGER NOT NULL DEFAULT 0,
-      recheck_outcome TEXT CHECK(recheck_outcome IN ('improved', 'needs_more_practice') OR recheck_outcome IS NULL),
-      teacher_private_note TEXT NOT NULL DEFAULT '',
-      sent_at TEXT,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS student_streaks (
-      student_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-      current_streak INTEGER NOT NULL DEFAULT 0,
-      longest_streak INTEGER NOT NULL DEFAULT 0,
-      last_active_date TEXT,
-      total_active_days INTEGER NOT NULL DEFAULT 0,
-      active_dates_json TEXT NOT NULL DEFAULT '[]',
-      updated_at TEXT NOT NULL
-    );
-
-    CREATE INDEX IF NOT EXISTS idx_classes_teacher ON classes(teacher_id);
-    CREATE INDEX IF NOT EXISTS idx_enrollments_student ON class_enrollments(student_id);
-    CREATE INDEX IF NOT EXISTS idx_class_lessons_class ON class_lessons(class_id, order_index);
-    CREATE INDEX IF NOT EXISTS idx_student_assignments_class ON student_assignments(class_id, status);
-    CREATE INDEX IF NOT EXISTS idx_student_assignments_student ON student_assignments(student_id, status);
-    CREATE INDEX IF NOT EXISTS idx_feedbacks_sa ON feedbacks(student_assignment_id, status);
-    CREATE INDEX IF NOT EXISTS idx_streaks_current ON student_streaks(current_streak DESC, longest_streak DESC);
-  `);
-
-  // Safe migrations for existing databases
-  ensureColumn(db, "assignments", "template_doc_url", "TEXT NOT NULL DEFAULT ''");
-  ensureColumn(db, "assignments", "template_doc_title", "TEXT NOT NULL DEFAULT ''");
-  ensureColumn(db, "assignments", "make_copy_per_student", "INTEGER NOT NULL DEFAULT 0");
-  ensureColumn(db, "student_assignments", "student_doc_url", "TEXT NOT NULL DEFAULT ''");
-  ensureColumn(
-    db,
-    "feedbacks",
-    "feedback_file_id",
-    "TEXT REFERENCES private_files(id) ON DELETE SET NULL"
-  );
-}
-
-function ensureColumn(
-  db: DatabaseSync,
+function ensureSqliteColumn(
+  db: SqliteDb,
   table: string,
   column: string,
   definition: string
@@ -240,4 +268,97 @@ function ensureColumn(
   if (!cols.some((c) => c.name === column)) {
     db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition};`);
   }
+}
+
+export async function ensureDbReady(): Promise<void> {
+  if (initPromise) return initPromise;
+
+  initPromise = (async () => {
+    if (isPostgresMode()) {
+      const pool = getPgPool();
+      for (const stmt of SCHEMA_STATEMENTS) {
+        await pool.query(stmt);
+      }
+      // Safe column migrations for existing Postgres schemas
+      await pool.query(
+        `ALTER TABLE assignments ADD COLUMN IF NOT EXISTS template_doc_url TEXT NOT NULL DEFAULT ''`
+      );
+      await pool.query(
+        `ALTER TABLE assignments ADD COLUMN IF NOT EXISTS template_doc_title TEXT NOT NULL DEFAULT ''`
+      );
+      await pool.query(
+        `ALTER TABLE assignments ADD COLUMN IF NOT EXISTS make_copy_per_student INTEGER NOT NULL DEFAULT 0`
+      );
+      await pool.query(
+        `ALTER TABLE student_assignments ADD COLUMN IF NOT EXISTS student_doc_url TEXT NOT NULL DEFAULT ''`
+      );
+      await pool.query(
+        `ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS feedback_file_id TEXT REFERENCES private_files(id) ON DELETE SET NULL`
+      );
+    } else {
+      const db = await getSqliteDb();
+      for (const stmt of SCHEMA_STATEMENTS) {
+        db.exec(`${stmt};`);
+      }
+      ensureSqliteColumn(db, "assignments", "template_doc_url", "TEXT NOT NULL DEFAULT ''");
+      ensureSqliteColumn(db, "assignments", "template_doc_title", "TEXT NOT NULL DEFAULT ''");
+      ensureSqliteColumn(db, "assignments", "make_copy_per_student", "INTEGER NOT NULL DEFAULT 0");
+      ensureSqliteColumn(db, "student_assignments", "student_doc_url", "TEXT NOT NULL DEFAULT ''");
+      ensureSqliteColumn(
+        db,
+        "feedbacks",
+        "feedback_file_id",
+        "TEXT REFERENCES private_files(id) ON DELETE SET NULL"
+      );
+    }
+  })().catch((err) => {
+    initPromise = null;
+    throw err;
+  });
+
+  return initPromise;
+}
+
+export async function queryAll<T = Record<string, unknown>>(
+  sql: string,
+  params: unknown[] = []
+): Promise<T[]> {
+  await ensureDbReady();
+  if (isPostgresMode()) {
+    const pool = getPgPool();
+    const res = await pool.query(toPostgresParams(sql), params);
+    return res.rows as T[];
+  }
+  const db = await getSqliteDb();
+  return db.prepare(sql).all(...params) as T[];
+}
+
+export async function queryOne<T = Record<string, unknown>>(
+  sql: string,
+  params: unknown[] = []
+): Promise<T | undefined> {
+  await ensureDbReady();
+  if (isPostgresMode()) {
+    const pool = getPgPool();
+    const res = await pool.query(toPostgresParams(sql), params);
+    return (res.rows[0] as T | undefined) ?? undefined;
+  }
+  const db = await getSqliteDb();
+  const row = db.prepare(sql).get(...params);
+  return (row as T | undefined) ?? undefined;
+}
+
+export async function execute(
+  sql: string,
+  params: unknown[] = []
+): Promise<{ changes: number }> {
+  await ensureDbReady();
+  if (isPostgresMode()) {
+    const pool = getPgPool();
+    const res = await pool.query(toPostgresParams(sql), params);
+    return { changes: res.rowCount ?? 0 };
+  }
+  const db = await getSqliteDb();
+  const res = db.prepare(sql).run(...params);
+  return { changes: Number(res?.changes ?? 0) };
 }

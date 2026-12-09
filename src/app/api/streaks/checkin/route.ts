@@ -4,7 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { getStreakHubData, recordStudentStreakActivity } from "@/lib/streaks";
 
 export async function POST() {
-  ensureBootstrapped();
+  await ensureBootstrapped();
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: "Chưa đăng nhập." }, { status: 401 });
@@ -16,8 +16,8 @@ export async function POST() {
     );
   }
 
-  const result = recordStudentStreakActivity(user.id);
-  const hub = getStreakHubData(user);
+  const result = await recordStudentStreakActivity(user.id);
+  const hub = await getStreakHubData(user);
 
   return NextResponse.json({
     ...result,

@@ -1,10 +1,10 @@
 import crypto from "node:crypto";
-import fs from "node:fs";
 import path from "node:path";
 import { NextResponse } from "next/server";
 import { ensureBootstrapped } from "@/lib/bootstrap";
 import { getAuthorizedStudentAssignment, getCurrentUser } from "@/lib/auth";
-import { getDb, getPrivateStorageDir } from "@/lib/db";
+import { execute, queryOne } from "@/lib/db";
+import { savePrivateFile } from "@/lib/storage";
 import { recordStudentStreakActivity } from "@/lib/streaks";
 
 const MAX_AUDIO_BYTES = 25 * 1024 * 1024; // 25MB
@@ -13,14 +13,14 @@ export async function POST(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  ensureBootstrapped();
+  await ensureBootstrapped();
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: "Vui lòng đăng nhập." }, { status: 401 });
   }
 
   const { id: studentAssignmentId } = await context.params;
-  const authRow = getAuthorizedStudentAssignment(user, studentAssignmentId);
+  const authRow = await getAuthorizedStudentAssignment(user, studentAssignmentId);
   if (!authRow) {
     return NextResponse.json(
       { error: "Bạn không có quyền nộp bài cho mục này." },
@@ -60,7 +60,6 @@ export async function POST(
     );
   }
 
-  const db = getDb();
   const now = new Date().toISOString();
 
   let audioFileId: string | null = null;
@@ -68,58 +67,58 @@ export async function POST(
     const ext = path.extname(uploadedAudioFile.name || ".webm") || ".webm";
     const safeExt = ext.replace(/[^a-zA-Z0-9.]/g, "").slice(0, 10) || ".audio";
     const storageKey = `${crypto.randomUUID()}${safeExt}`;
-    const destPath = path.join(getPrivateStorageDir(), storageKey);
+    const mimeType = uploadedAudioFile.type || "audio/mpeg";
     const arrayBuf = await uploadedAudioFile.arrayBuffer();
-    fs.writeFileSync(destPath, Buffer.from(arrayBuf));
+    await savePrivateFile(storageKey, Buffer.from(arrayBuf), mimeType);
 
     audioFileId = `file-${crypto.randomUUID().slice(0, 8)}`;
-    db.prepare(
+    await execute(
       `INSERT INTO private_files (id, owner_student_id, class_id, student_assignment_id, original_name, mime_type, size_bytes, storage_key, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(
-      audioFileId,
-      authRow.student_id,
-      authRow.class_id,
-      studentAssignmentId,
-      uploadedAudioFile.name || `recording${safeExt}`,
-      uploadedAudioFile.type || "audio/mpeg",
-      uploadedAudioFile.size,
-      storageKey,
-      now
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        audioFileId,
+        authRow.student_id,
+        authRow.class_id,
+        studentAssignmentId,
+        uploadedAudioFile.name || `recording${safeExt}`,
+        mimeType,
+        uploadedAudioFile.size,
+        storageKey,
+        now,
+      ]
     );
   }
 
-  const maxRow = db
-    .prepare(
-      "SELECT COALESCE(MAX(version_number), 0) as max_v FROM submission_versions WHERE student_assignment_id = ?"
-    )
-    .get(studentAssignmentId) as { max_v: number };
-
-  const nextVersion = maxRow.max_v + 1;
-  const subId = `sub-${crypto.randomUUID().slice(0, 8)}`;
-
-  db.prepare(
-    `INSERT INTO submission_versions (id, student_assignment_id, version_number, content_text, external_url, audio_file_id, submitted_at, created_by)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    subId,
-    studentAssignmentId,
-    nextVersion,
-    contentText,
-    externalUrl,
-    audioFileId,
-    now,
-    user.id
+  const maxRow = await queryOne<{ max_v: number }>(
+    "SELECT COALESCE(MAX(version_number), 0) as max_v FROM submission_versions WHERE student_assignment_id = ?",
+    [studentAssignmentId]
   );
 
-  // Version 1 -> Chờ feedback; Version >= 2 -> Chờ kiểm tra lại
-  const nextStatus = nextVersion === 1 ? "pending_feedback" : "pending_recheck";
-  db.prepare(
-    "UPDATE student_assignments SET status = ?, updated_at = ? WHERE id = ?"
-  ).run(nextStatus, now, studentAssignmentId);
+  const nextVersion = Number(maxRow?.max_v ?? 0) + 1;
+  const subId = `sub-${crypto.randomUUID().slice(0, 8)}`;
 
-  // Automatically record homework streak activity for the student
-  const streakUpdate = recordStudentStreakActivity(authRow.student_id);
+  await execute(
+    `INSERT INTO submission_versions (id, student_assignment_id, version_number, content_text, external_url, audio_file_id, submitted_at, created_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      subId,
+      studentAssignmentId,
+      nextVersion,
+      contentText,
+      externalUrl,
+      audioFileId,
+      now,
+      user.id,
+    ]
+  );
+
+  const nextStatus = nextVersion === 1 ? "pending_feedback" : "pending_recheck";
+  await execute(
+    "UPDATE student_assignments SET status = ?, updated_at = ? WHERE id = ?",
+    [nextStatus, now, studentAssignmentId]
+  );
+
+  const streakUpdate = await recordStudentStreakActivity(authRow.student_id);
 
   return NextResponse.json(
     {

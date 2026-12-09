@@ -1,16 +1,12 @@
-import fs from "node:fs";
-import path from "node:path";
-
 /**
- * Generates a gentle, real playable 16-bit PCM WAV file (e.g. 50 seconds)
- * so demo Speaking Part 2 recordings can be played directly in the browser
- * and seeked to timestamps like 0:42!
+ * Generates a gentle, real playable 16-bit PCM WAV Buffer (e.g. 52 seconds)
+ * so demo Speaking Part 2 recordings can be stored in either local disk
+ * or Supabase Storage and seeked to timestamps like 0:42!
  */
-export function generateDemoWavFile(
-  filePath: string,
+export function generateDemoWavBuffer(
   durationSeconds = 52,
   baseFreq = 260
-): number {
+): Buffer {
   const sampleRate = 8000; // compact (~800KB for 52s)
   const numChannels = 1;
   const bitsPerSample = 16;
@@ -51,10 +47,5 @@ export function generateDemoWavFile(
     buffer.writeInt16LE(int16, 44 + i * 2);
   }
 
-  const dir = path.dirname(filePath);
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-  }
-  fs.writeFileSync(filePath, buffer);
-  return buffer.length;
+  return buffer;
 }

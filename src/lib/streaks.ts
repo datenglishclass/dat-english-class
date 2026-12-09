@@ -1,4 +1,4 @@
-import { getDb } from "./db";
+import { execute, queryAll, queryOne } from "./db";
 import type { SessionUser } from "./types";
 
 export interface StreakMilestoneDef {
@@ -137,87 +137,88 @@ const DEMO_STREAK_PRESETS: Record<
 > = {
   "stu-phuong": { current: 32, longest: 32, total: 36, endDaysAgo: 0 },
   "stu-khoa": { current: 22, longest: 24, total: 28, endDaysAgo: 0 },
-  // Linh starts at 8 days ending yesterday so clicking "Giữ chuỗi hôm nay!" gives an instant celebratory 8 -> 9!
   "stu-linh": { current: 8, longest: 12, total: 19, endDaysAgo: 1 },
   "stu-minh": { current: 5, longest: 7, total: 14, endDaysAgo: 0 },
   "stu-ngoc": { current: 3, longest: 6, total: 11, endDaysAgo: 1 },
   "stu-an": { current: 1, longest: 4, total: 7, endDaysAgo: 0 },
 };
 
-export function ensureStudentStreaksSeeded(): void {
-  const db = getDb();
-  const students = db
-    .prepare("SELECT id FROM users WHERE role = 'student'")
-    .all() as Array<{ id: string }>;
-
-  const checkStmt = db.prepare(
-    "SELECT student_id FROM student_streaks WHERE student_id = ?"
-  );
-  const insertStmt = db.prepare(
-    `INSERT INTO student_streaks
-     (student_id, current_streak, longest_streak, last_active_date, total_active_days, active_dates_json, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`
+export async function ensureStudentStreaksSeeded(): Promise<void> {
+  const students = await queryAll<{ id: string }>(
+    "SELECT id FROM users WHERE role = 'student'"
   );
 
   const nowIso = new Date().toISOString();
 
   for (const s of students) {
-    const existing = checkStmt.get(s.id);
+    const existing = await queryOne(
+      "SELECT student_id FROM student_streaks WHERE student_id = ?",
+      [s.id]
+    );
     if (existing) continue;
 
     const preset = DEMO_STREAK_PRESETS[s.id];
     if (preset) {
       const dates = buildConsecutiveDates(preset.current, preset.endDaysAgo);
       const lastDate = dates[dates.length - 1] ?? null;
-      insertStmt.run(
-        s.id,
-        preset.current,
-        preset.longest,
-        lastDate,
-        preset.total,
-        JSON.stringify(dates),
-        nowIso
+      await execute(
+        `INSERT INTO student_streaks
+         (student_id, current_streak, longest_streak, last_active_date, total_active_days, active_dates_json, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (student_id) DO NOTHING`,
+        [
+          s.id,
+          preset.current,
+          preset.longest,
+          lastDate,
+          preset.total,
+          JSON.stringify(dates),
+          nowIso,
+        ]
       );
     } else {
-      insertStmt.run(s.id, 0, 0, null, 0, "[]", nowIso);
+      await execute(
+        `INSERT INTO student_streaks
+         (student_id, current_streak, longest_streak, last_active_date, total_active_days, active_dates_json, updated_at)
+         VALUES (?, 0, 0, NULL, 0, '[]', ?)
+         ON CONFLICT (student_id) DO NOTHING`,
+        [s.id, nowIso]
+      );
     }
   }
 }
 
-export function recordStudentStreakActivity(studentId: string): {
+export async function recordStudentStreakActivity(studentId: string): Promise<{
   currentStreak: number;
   longestStreak: number;
   alreadyActiveToday: boolean;
   newlyUnlockedMilestones: number[];
-} {
-  ensureStudentStreaksSeeded();
-  const db = getDb();
+}> {
+  await ensureStudentStreaksSeeded();
   const today = toLocalDateStr(new Date());
   const yesterday = daysAgoDateStr(1);
 
-  const row = db
-    .prepare(
-      `SELECT current_streak, longest_streak, last_active_date, total_active_days, active_dates_json
-       FROM student_streaks
-       WHERE student_id = ?`
-    )
-    .get(studentId) as
-    | {
-        current_streak: number;
-        longest_streak: number;
-        last_active_date: string | null;
-        total_active_days: number;
-        active_dates_json: string;
-      }
-    | undefined;
+  const row = await queryOne<{
+    current_streak: number;
+    longest_streak: number;
+    last_active_date: string | null;
+    total_active_days: number;
+    active_dates_json: string;
+  }>(
+    `SELECT current_streak, longest_streak, last_active_date, total_active_days, active_dates_json
+     FROM student_streaks
+     WHERE student_id = ?`,
+    [studentId]
+  );
 
   if (!row) {
     const nowIso = new Date().toISOString();
-    db.prepare(
+    await execute(
       `INSERT INTO student_streaks
        (student_id, current_streak, longest_streak, last_active_date, total_active_days, active_dates_json, updated_at)
-       VALUES (?, 1, 1, ?, 1, ?, ?)`
-    ).run(studentId, today, JSON.stringify([today]), nowIso);
+       VALUES (?, 1, 1, ?, 1, ?, ?)`,
+      [studentId, today, JSON.stringify([today]), nowIso]
+    );
     return {
       currentStreak: 1,
       longestStreak: 1,
@@ -251,25 +252,25 @@ export function recordStudentStreakActivity(studentId: string): {
   if (!dates.includes(today)) {
     dates.push(today);
   }
-  // Keep last 60 active dates
   if (dates.length > 60) {
     dates = dates.slice(-60);
   }
 
   const nowIso = new Date().toISOString();
-  db.prepare(
+  await execute(
     `UPDATE student_streaks
      SET current_streak = ?, longest_streak = ?, last_active_date = ?,
          total_active_days = ?, active_dates_json = ?, updated_at = ?
-     WHERE student_id = ?`
-  ).run(
-    nextCurrent,
-    nextLongest,
-    today,
-    nextTotal,
-    JSON.stringify(dates),
-    nowIso,
-    studentId
+     WHERE student_id = ?`,
+    [
+      nextCurrent,
+      nextLongest,
+      today,
+      nextTotal,
+      JSON.stringify(dates),
+      nowIso,
+      studentId,
+    ]
   );
 
   const newlyUnlockedMilestones = MILESTONE_CONFIG.filter(
@@ -290,32 +291,13 @@ function getVietnameseDayLabel(d: Date): string {
   return `T${day + 1}`;
 }
 
-export function getStreakHubData(user: SessionUser): StreakHubPayload {
-  ensureStudentStreaksSeeded();
-  const db = getDb();
+export async function getStreakHubData(
+  user: SessionUser
+): Promise<StreakHubPayload> {
+  await ensureStudentStreaksSeeded();
   const today = toLocalDateStr(new Date());
 
-  const rows = db
-    .prepare(
-      `SELECT u.id AS student_id, u.name, u.avatar_color,
-              ss.current_streak, ss.longest_streak, ss.last_active_date,
-              ss.total_active_days, ss.active_dates_json,
-              (SELECT c.name FROM class_enrollments ce
-               JOIN classes c ON c.id = ce.class_id
-               WHERE ce.student_id = u.id
-               ORDER BY ce.joined_at DESC LIMIT 1) AS class_name,
-              (SELECT COUNT(*) FROM submission_versions sv
-               JOIN student_assignments sa ON sa.id = sv.student_assignment_id
-               WHERE sa.student_id = u.id) AS submission_count,
-              (SELECT COUNT(*) FROM submission_versions sv
-               JOIN student_assignments sa ON sa.id = sv.student_assignment_id
-               WHERE sa.student_id = u.id AND sv.version_number >= 2) AS revision_count
-       FROM users u
-       JOIN student_streaks ss ON ss.student_id = u.id
-       WHERE u.role = 'student'
-       ORDER BY ss.current_streak DESC, ss.longest_streak DESC, ss.total_active_days DESC, u.name ASC`
-    )
-    .all() as Array<{
+  const rows = await queryAll<{
     student_id: string;
     name: string;
     avatar_color: string;
@@ -327,7 +309,25 @@ export function getStreakHubData(user: SessionUser): StreakHubPayload {
     class_name: string | null;
     submission_count: number;
     revision_count: number;
-  }>;
+  }>(
+    `SELECT u.id AS student_id, u.name, u.avatar_color,
+            ss.current_streak, ss.longest_streak, ss.last_active_date,
+            ss.total_active_days, ss.active_dates_json,
+            (SELECT c.name FROM class_enrollments ce
+             JOIN classes c ON c.id = ce.class_id
+             WHERE ce.student_id = u.id
+             ORDER BY ce.joined_at DESC LIMIT 1) AS class_name,
+            (SELECT COUNT(*) FROM submission_versions sv
+             JOIN student_assignments sa ON sa.id = sv.student_assignment_id
+             WHERE sa.student_id = u.id) AS submission_count,
+            (SELECT COUNT(*) FROM submission_versions sv
+             JOIN student_assignments sa ON sa.id = sv.student_assignment_id
+             WHERE sa.student_id = u.id AND sv.version_number >= 2) AS revision_count
+     FROM users u
+     JOIN student_streaks ss ON ss.student_id = u.id
+     WHERE u.role = 'student'
+     ORDER BY ss.current_streak DESC, ss.longest_streak DESC, ss.total_active_days DESC, u.name ASC`
+  );
 
   const leaderboard: LeaderboardEntry[] = rows.map((r, idx) => {
     const rank = idx + 1;
@@ -345,7 +345,7 @@ export function getStreakHubData(user: SessionUser): StreakHubPayload {
       studentId: r.student_id,
       name: r.name,
       avatarColor: r.avatar_color || "#256FE5",
-      className: r.class_name || "DAT English Class",
+      className: r.class_name || "DAT's English Class",
       currentStreak: r.current_streak,
       longestStreak: r.longest_streak,
       totalActiveDays: r.total_active_days,

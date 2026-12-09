@@ -4,8 +4,8 @@ import { getHomeNotifications } from "@/lib/home-notifications";
 import { LandingHomeView } from "@/components/LandingHomeView";
 
 export default async function HomePage() {
-  ensureBootstrapped();
+  await ensureBootstrapped();
   const user = await getCurrentUser();
-  const notifications = getHomeNotifications(user);
+  const notifications = await getHomeNotifications(user);
   return <LandingHomeView user={user} notifications={notifications} />;
 }

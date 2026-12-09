@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
-import { getDb } from "./db";
+import { execute, queryOne } from "./db";
 import type { SessionUser, UserRole } from "./types";
 
 const SESSION_COOKIE_NAME = "dat_session";
@@ -52,14 +52,14 @@ function verifySignedToken(cookieValue: string): string | null {
 }
 
 export async function createSession(userId: string): Promise<string> {
-  const db = getDb();
   const rawToken = crypto.randomBytes(32).toString("hex");
   const now = new Date();
   const expires = new Date(now.getTime() + SESSION_TTL_DAYS * 86400 * 1000);
 
-  db.prepare(
-    "INSERT INTO sessions (token, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)"
-  ).run(rawToken, userId, expires.toISOString(), now.toISOString());
+  await execute(
+    "INSERT INTO sessions (token, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)",
+    [rawToken, userId, expires.toISOString(), now.toISOString()]
+  );
 
   const signed = signToken(rawToken);
   const cookieStore = await cookies();
@@ -79,8 +79,7 @@ export async function destroySession(): Promise<void> {
   if (val) {
     const rawToken = verifySignedToken(val);
     if (rawToken) {
-      const db = getDb();
-      db.prepare("DELETE FROM sessions WHERE token = ?").run(rawToken);
+      await execute("DELETE FROM sessions WHERE token = ?", [rawToken]);
     }
   }
   cookieStore.delete(SESSION_COOKIE_NAME);
@@ -94,28 +93,24 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
   const rawToken = verifySignedToken(val);
   if (!rawToken) return null;
 
-  const db = getDb();
-  const row = db
-    .prepare(
-      `SELECT u.id, u.email, u.name, u.role, u.avatar_color, s.expires_at
-       FROM sessions s
-       JOIN users u ON u.id = s.user_id
-       WHERE s.token = ?`
-    )
-    .get(rawToken) as
-    | {
-        id: string;
-        email: string;
-        name: string;
-        role: UserRole;
-        avatar_color: string;
-        expires_at: string;
-      }
-    | undefined;
+  const row = await queryOne<{
+    id: string;
+    email: string;
+    name: string;
+    role: UserRole;
+    avatar_color: string;
+    expires_at: string;
+  }>(
+    `SELECT u.id, u.email, u.name, u.role, u.avatar_color, s.expires_at
+     FROM sessions s
+     JOIN users u ON u.id = s.user_id
+     WHERE s.token = ?`,
+    [rawToken]
+  );
 
   if (!row) return null;
   if (new Date(row.expires_at).getTime() < Date.now()) {
-    db.prepare("DELETE FROM sessions WHERE token = ?").run(rawToken);
+    await execute("DELETE FROM sessions WHERE token = ?", [rawToken]);
     return null;
   }
 
@@ -128,34 +123,32 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
   };
 }
 
-export function assertTeacherOwnsClass(
+export async function assertTeacherOwnsClass(
   teacherId: string,
   classId: string
-): boolean {
-  const db = getDb();
-  const row = db
-    .prepare("SELECT id FROM classes WHERE id = ? AND teacher_id = ?")
-    .get(classId, teacherId);
+): Promise<boolean> {
+  const row = await queryOne(
+    "SELECT id FROM classes WHERE id = ? AND teacher_id = ?",
+    [classId, teacherId]
+  );
   return Boolean(row);
 }
 
-export function assertStudentInClass(
+export async function assertStudentInClass(
   studentId: string,
   classId: string
-): boolean {
-  const db = getDb();
-  const row = db
-    .prepare(
-      "SELECT id FROM class_enrollments WHERE class_id = ? AND student_id = ?"
-    )
-    .get(classId, studentId);
+): Promise<boolean> {
+  const row = await queryOne(
+    "SELECT id FROM class_enrollments WHERE class_id = ? AND student_id = ?",
+    [classId, studentId]
+  );
   return Boolean(row);
 }
 
-export function getAuthorizedStudentAssignment(
+export async function getAuthorizedStudentAssignment(
   user: SessionUser,
   studentAssignmentId: string
-):
+): Promise<
   | {
       id: string;
       assignment_id: string;
@@ -164,25 +157,22 @@ export function getAuthorizedStudentAssignment(
       status: string;
       teacher_id: string;
     }
-  | null {
-  const db = getDb();
-  const row = db
-    .prepare(
-      `SELECT sa.id, sa.assignment_id, sa.student_id, sa.class_id, sa.status, c.teacher_id
-       FROM student_assignments sa
-       JOIN classes c ON c.id = sa.class_id
-       WHERE sa.id = ?`
-    )
-    .get(studentAssignmentId) as
-    | {
-        id: string;
-        assignment_id: string;
-        student_id: string;
-        class_id: string;
-        status: string;
-        teacher_id: string;
-      }
-    | undefined;
+  | null
+> {
+  const row = await queryOne<{
+    id: string;
+    assignment_id: string;
+    student_id: string;
+    class_id: string;
+    status: string;
+    teacher_id: string;
+  }>(
+    `SELECT sa.id, sa.assignment_id, sa.student_id, sa.class_id, sa.status, c.teacher_id
+     FROM student_assignments sa
+     JOIN classes c ON c.id = sa.class_id
+     WHERE sa.id = ?`,
+    [studentAssignmentId]
+  );
 
   if (!row) return null;
   if (user.role === "teacher" && row.teacher_id === user.id) return row;

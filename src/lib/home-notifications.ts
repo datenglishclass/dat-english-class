@@ -1,4 +1,4 @@
-import { getDb } from "./db";
+import { queryAll, queryOne } from "./db";
 import type { SessionUser } from "./types";
 
 export type NotificationTone = "coral" | "amber" | "blue" | "green";
@@ -56,31 +56,30 @@ function truncateText(text: string, maxLen: number): string {
   return `${clean.slice(0, maxLen - 1).trimEnd()}…`;
 }
 
-function getTeacherNotifications(user: SessionUser): HomeNotification[] {
-  const db = getDb();
+async function getTeacherNotifications(
+  user: SessionUser
+): Promise<HomeNotification[]> {
   const cards: HomeNotification[] = [];
 
-  // 1. Urgent: pending_recheck submissions (student resubmitted revision)
-  const recheckRows = db
-    .prepare(
-      `SELECT sa.id, sa.updated_at, a.title AS assignment_title, a.skill,
-              u.name AS student_name, c.name AS class_name
-       FROM student_assignments sa
-       JOIN assignments a ON a.id = sa.assignment_id
-       JOIN classes c ON c.id = sa.class_id
-       JOIN users u ON u.id = sa.student_id
-       WHERE c.teacher_id = ? AND sa.status = 'pending_recheck'
-       ORDER BY sa.updated_at DESC
-       LIMIT 5`
-    )
-    .all(user.id) as Array<{
+  const recheckRows = await queryAll<{
     id: string;
     updated_at: string;
     assignment_title: string;
     skill: string;
     student_name: string;
     class_name: string;
-  }>;
+  }>(
+    `SELECT sa.id, sa.updated_at, a.title AS assignment_title, a.skill,
+            u.name AS student_name, c.name AS class_name
+     FROM student_assignments sa
+     JOIN assignments a ON a.id = sa.assignment_id
+     JOIN classes c ON c.id = sa.class_id
+     JOIN users u ON u.id = sa.student_id
+     WHERE c.teacher_id = ? AND sa.status = 'pending_recheck'
+     ORDER BY sa.updated_at DESC
+     LIMIT 5`,
+    [user.id]
+  );
 
   if (recheckRows.length > 0) {
     const top = recheckRows[0];
@@ -100,27 +99,25 @@ function getTeacherNotifications(user: SessionUser): HomeNotification[] {
     });
   }
 
-  // 2. Pending first-time grading submissions
-  const pendingRows = db
-    .prepare(
-      `SELECT sa.id, sa.updated_at, a.title AS assignment_title, a.skill,
-              u.name AS student_name, c.name AS class_name
-       FROM student_assignments sa
-       JOIN assignments a ON a.id = sa.assignment_id
-       JOIN classes c ON c.id = sa.class_id
-       JOIN users u ON u.id = sa.student_id
-       WHERE c.teacher_id = ? AND sa.status = 'pending_feedback'
-       ORDER BY sa.updated_at DESC
-       LIMIT 10`
-    )
-    .all(user.id) as Array<{
+  const pendingRows = await queryAll<{
     id: string;
     updated_at: string;
     assignment_title: string;
     skill: string;
     student_name: string;
     class_name: string;
-  }>;
+  }>(
+    `SELECT sa.id, sa.updated_at, a.title AS assignment_title, a.skill,
+            u.name AS student_name, c.name AS class_name
+     FROM student_assignments sa
+     JOIN assignments a ON a.id = sa.assignment_id
+     JOIN classes c ON c.id = sa.class_id
+     JOIN users u ON u.id = sa.student_id
+     WHERE c.teacher_id = ? AND sa.status = 'pending_feedback'
+     ORDER BY sa.updated_at DESC
+     LIMIT 10`,
+    [user.id]
+  );
 
   if (pendingRows.length > 0) {
     const first = pendingRows[0];
@@ -141,21 +138,7 @@ function getTeacherNotifications(user: SessionUser): HomeNotification[] {
     });
   }
 
-  // 3. Class lessons flagged as partially taught or needing review scheduling
-  const reviewLessons = db
-    .prepare(
-      `SELECT cl.id, cl.class_id, cl.order_index, cl.title, cl.status,
-              cl.review_needed_note, cl.review_needs_scheduling, c.name AS class_name
-       FROM class_lessons cl
-       JOIN classes c ON c.id = cl.class_id
-       WHERE c.teacher_id = ?
-         AND (cl.status = 'partially_taught'
-              OR cl.review_needs_scheduling = 1
-              OR TRIM(cl.review_needed_note) != '')
-       ORDER BY cl.review_needs_scheduling DESC, cl.updated_at DESC
-       LIMIT 4`
-    )
-    .all(user.id) as Array<{
+  const reviewLessons = await queryAll<{
     id: string;
     class_id: string;
     order_index: number;
@@ -164,7 +147,19 @@ function getTeacherNotifications(user: SessionUser): HomeNotification[] {
     review_needed_note: string;
     review_needs_scheduling: number;
     class_name: string;
-  }>;
+  }>(
+    `SELECT cl.id, cl.class_id, cl.order_index, cl.title, cl.status,
+            cl.review_needed_note, cl.review_needs_scheduling, c.name AS class_name
+     FROM class_lessons cl
+     JOIN classes c ON c.id = cl.class_id
+     WHERE c.teacher_id = ?
+       AND (cl.status = 'partially_taught'
+            OR cl.review_needs_scheduling = 1
+            OR TRIM(cl.review_needed_note) != '')
+     ORDER BY cl.review_needs_scheduling DESC, cl.updated_at DESC
+     LIMIT 4`,
+    [user.id]
+  );
 
   if (reviewLessons.length > 0) {
     const lesson = reviewLessons[0];
@@ -177,34 +172,29 @@ function getTeacherNotifications(user: SessionUser): HomeNotification[] {
           : "Cần ôn lại bài",
       tone: "blue",
       title: `Week ${weekNum} · Lesson ${lesson.order_index} (${lesson.class_name.split("·")[0].replace("Intensive", "").trim()})`,
-      subtitle: truncateText(
-        lesson.review_needed_note || lesson.title,
-        50
-      ),
+      subtitle: truncateText(lesson.review_needed_note || lesson.title, 50),
       href: `/teacher/classes/${lesson.class_id}`,
       meta: `Buổi ${lesson.order_index}`,
       icon: "review",
     });
   }
 
-  // 4. Unsubmitted homework count & students
-  const missingRows = db
-    .prepare(
-      `SELECT sa.id, u.name AS student_name, a.title AS assignment_title, a.due_date
-       FROM student_assignments sa
-       JOIN assignments a ON a.id = sa.assignment_id
-       JOIN classes c ON c.id = sa.class_id
-       JOIN users u ON u.id = sa.student_id
-       WHERE c.teacher_id = ? AND sa.status = 'not_submitted'
-       ORDER BY a.due_date ASC
-       LIMIT 10`
-    )
-    .all(user.id) as Array<{
+  const missingRows = await queryAll<{
     id: string;
     student_name: string;
     assignment_title: string;
     due_date: string | null;
-  }>;
+  }>(
+    `SELECT sa.id, u.name AS student_name, a.title AS assignment_title, a.due_date
+     FROM student_assignments sa
+     JOIN assignments a ON a.id = sa.assignment_id
+     JOIN classes c ON c.id = sa.class_id
+     JOIN users u ON u.id = sa.student_id
+     WHERE c.teacher_id = ? AND sa.status = 'not_submitted'
+     ORDER BY a.due_date ASC
+     LIMIT 10`,
+    [user.id]
+  );
 
   if (missingRows.length > 0) {
     const names = Array.from(new Set(missingRows.map((r) => r.student_name)))
@@ -226,7 +216,6 @@ function getTeacherNotifications(user: SessionUser): HomeNotification[] {
     });
   }
 
-  // Fill remaining slots (up to 4) with additional pending items or active class summaries
   if (cards.length < 4 && pendingRows.length > 1) {
     const second = pendingRows[1];
     cards.push({
@@ -234,7 +223,7 @@ function getTeacherNotifications(user: SessionUser): HomeNotification[] {
       badge: "Hàng đợi chấm bài",
       tone: "amber",
       title: `${second.student_name} · ${second.skill === "speaking" ? "Speaking" : "Writing"}`,
-      subtitle: truncateText(second.assignment_title, 54),
+      subtitle: truncateText(cleanAssignmentTitle(second.assignment_title), 48),
       href: `/teacher/grading/${second.id}`,
       meta: formatShortDate(second.updated_at) || "Mới nộp",
       icon: "grade",
@@ -242,25 +231,24 @@ function getTeacherNotifications(user: SessionUser): HomeNotification[] {
   }
 
   if (cards.length < 4) {
-    const classes = db
-      .prepare(
-        `SELECT c.id, c.name, c.schedule_label,
-                (SELECT COUNT(*) FROM class_enrollments ce WHERE ce.class_id = c.id) AS student_count,
-                (SELECT COUNT(*) FROM class_lessons cl WHERE cl.class_id = c.id AND cl.status = 'taught') AS taught_count,
-                (SELECT COUNT(*) FROM class_lessons cl WHERE cl.class_id = c.id) AS total_lessons
-         FROM classes c
-         WHERE c.teacher_id = ?
-         ORDER BY c.created_at DESC
-         LIMIT 4`
-      )
-      .all(user.id) as Array<{
+    const classes = await queryAll<{
       id: string;
       name: string;
       schedule_label: string;
       student_count: number;
       taught_count: number;
       total_lessons: number;
-    }>;
+    }>(
+      `SELECT c.id, c.name, c.schedule_label,
+              (SELECT COUNT(*) FROM class_enrollments ce WHERE ce.class_id = c.id) AS student_count,
+              (SELECT COUNT(*) FROM class_lessons cl WHERE cl.class_id = c.id AND cl.status = 'taught') AS taught_count,
+              (SELECT COUNT(*) FROM class_lessons cl WHERE cl.class_id = c.id) AS total_lessons
+       FROM classes c
+       WHERE c.teacher_id = ?
+       ORDER BY c.created_at DESC
+       LIMIT 4`,
+      [user.id]
+    );
 
     for (const cls of classes) {
       if (cards.length >= 4) break;
@@ -300,32 +288,31 @@ function getTeacherNotifications(user: SessionUser): HomeNotification[] {
   return cards.slice(0, 4);
 }
 
-function getStudentNotifications(user: SessionUser): HomeNotification[] {
-  const db = getDb();
+async function getStudentNotifications(
+  user: SessionUser
+): Promise<HomeNotification[]> {
   const cards: HomeNotification[] = [];
   const usedAssignmentIds = new Set<string>();
 
-  // 1. Urgent: assignments requiring revision (only student's own records + SENT feedback only)
-  const revisionRows = db
-    .prepare(
-      `SELECT sa.id, a.title, a.skill, a.due_date,
-              (SELECT f.next_action_goal
-               FROM feedbacks f
-               WHERE f.student_assignment_id = sa.id AND f.status = 'sent'
-               ORDER BY f.sent_at DESC LIMIT 1) AS latest_goal
-       FROM student_assignments sa
-       JOIN assignments a ON a.id = sa.assignment_id
-       WHERE sa.student_id = ? AND sa.status = 'revision_requested'
-       ORDER BY sa.updated_at DESC
-       LIMIT 3`
-    )
-    .all(user.id) as Array<{
+  const revisionRows = await queryAll<{
     id: string;
     title: string;
     skill: string;
     due_date: string | null;
     latest_goal: string | null;
-  }>;
+  }>(
+    `SELECT sa.id, a.title, a.skill, a.due_date,
+            (SELECT f.next_action_goal
+             FROM feedbacks f
+             WHERE f.student_assignment_id = sa.id AND f.status = 'sent'
+             ORDER BY f.sent_at DESC LIMIT 1) AS latest_goal
+     FROM student_assignments sa
+     JOIN assignments a ON a.id = sa.assignment_id
+     WHERE sa.student_id = ? AND sa.status = 'revision_requested'
+     ORDER BY sa.updated_at DESC
+     LIMIT 3`,
+    [user.id]
+  );
 
   for (const row of revisionRows) {
     if (cards.length >= 2) break;
@@ -346,23 +333,21 @@ function getStudentNotifications(user: SessionUser): HomeNotification[] {
     });
   }
 
-  // 2. Unsubmitted homework for this student
-  const notSubmittedRows = db
-    .prepare(
-      `SELECT sa.id, a.title, a.skill, a.due_date, a.make_copy_per_student
-       FROM student_assignments sa
-       JOIN assignments a ON a.id = sa.assignment_id
-       WHERE sa.student_id = ? AND sa.status = 'not_submitted'
-       ORDER BY a.due_date ASC
-       LIMIT 3`
-    )
-    .all(user.id) as Array<{
+  const notSubmittedRows = await queryAll<{
     id: string;
     title: string;
     skill: string;
     due_date: string | null;
     make_copy_per_student: number;
-  }>;
+  }>(
+    `SELECT sa.id, a.title, a.skill, a.due_date, a.make_copy_per_student
+     FROM student_assignments sa
+     JOIN assignments a ON a.id = sa.assignment_id
+     WHERE sa.student_id = ? AND sa.status = 'not_submitted'
+     ORDER BY a.due_date ASC
+     LIMIT 3`,
+    [user.id]
+  );
 
   for (const row of notSubmittedRows) {
     if (cards.length >= 3) break;
@@ -385,19 +370,7 @@ function getStudentNotifications(user: SessionUser): HomeNotification[] {
     });
   }
 
-  // 3. Latest SENT feedback (strictly status = 'sent', never drafts, never teacher_private_note!)
-  const sentFeedbacks = db
-    .prepare(
-      `SELECT f.id, f.student_assignment_id, f.next_action_goal, f.anchors_json,
-              f.feedback_file_id, f.sent_at, a.title, a.skill
-       FROM feedbacks f
-       JOIN student_assignments sa ON sa.id = f.student_assignment_id
-       JOIN assignments a ON a.id = sa.assignment_id
-       WHERE sa.student_id = ? AND f.status = 'sent'
-       ORDER BY f.sent_at DESC
-       LIMIT 3`
-    )
-    .all(user.id) as Array<{
+  const sentFeedbacks = await queryAll<{
     id: string;
     student_assignment_id: string;
     next_action_goal: string;
@@ -406,7 +379,17 @@ function getStudentNotifications(user: SessionUser): HomeNotification[] {
     sent_at: string | null;
     title: string;
     skill: string;
-  }>;
+  }>(
+    `SELECT f.id, f.student_assignment_id, f.next_action_goal, f.anchors_json,
+            f.feedback_file_id, f.sent_at, a.title, a.skill
+     FROM feedbacks f
+     JOIN student_assignments sa ON sa.id = f.student_assignment_id
+     JOIN assignments a ON a.id = sa.assignment_id
+     WHERE sa.student_id = ? AND f.status = 'sent'
+     ORDER BY f.sent_at DESC
+     LIMIT 3`,
+    [user.id]
+  );
 
   if (sentFeedbacks.length > 0 && cards.length < 4) {
     const fb = sentFeedbacks[0];
@@ -440,23 +423,21 @@ function getStudentNotifications(user: SessionUser): HomeNotification[] {
     });
   }
 
-  // 4. Submissions currently waiting for teacher grading / recheck
-  const waitingRows = db
-    .prepare(
-      `SELECT sa.id, sa.status, sa.updated_at, a.title, a.skill
-       FROM student_assignments sa
-       JOIN assignments a ON a.id = sa.assignment_id
-       WHERE sa.student_id = ? AND sa.status IN ('pending_feedback', 'pending_recheck')
-       ORDER BY sa.updated_at DESC
-       LIMIT 3`
-    )
-    .all(user.id) as Array<{
+  const waitingRows = await queryAll<{
     id: string;
     status: string;
     updated_at: string;
     title: string;
     skill: string;
-  }>;
+  }>(
+    `SELECT sa.id, sa.status, sa.updated_at, a.title, a.skill
+     FROM student_assignments sa
+     JOIN assignments a ON a.id = sa.assignment_id
+     WHERE sa.student_id = ? AND sa.status IN ('pending_feedback', 'pending_recheck')
+     ORDER BY sa.updated_at DESC
+     LIMIT 3`,
+    [user.id]
+  );
 
   for (const row of waitingRows) {
     if (cards.length >= 4) break;
@@ -480,33 +461,29 @@ function getStudentNotifications(user: SessionUser): HomeNotification[] {
     });
   }
 
-  // 5. Enrolled class & upcoming lesson progress (public schedule/title only)
   if (cards.length < 4) {
-    const classInfo = db
-      .prepare(
-        `SELECT c.id, c.name, c.schedule_label, ce.target_band,
-                (SELECT cl.order_index FROM class_lessons cl
-                 WHERE cl.class_id = c.id AND cl.status != 'taught'
-                 ORDER BY cl.order_index ASC LIMIT 1) AS next_order,
-                (SELECT cl.title FROM class_lessons cl
-                 WHERE cl.class_id = c.id AND cl.status != 'taught'
-                 ORDER BY cl.order_index ASC LIMIT 1) AS next_title
-         FROM class_enrollments ce
-         JOIN classes c ON c.id = ce.class_id
-         WHERE ce.student_id = ?
-         ORDER BY ce.joined_at DESC
-         LIMIT 1`
-      )
-      .get(user.id) as
-      | {
-          id: string;
-          name: string;
-          schedule_label: string;
-          target_band: string;
-          next_order: number | null;
-          next_title: string | null;
-        }
-      | undefined;
+    const classInfo = await queryOne<{
+      id: string;
+      name: string;
+      schedule_label: string;
+      target_band: string;
+      next_order: number | null;
+      next_title: string | null;
+    }>(
+      `SELECT c.id, c.name, c.schedule_label, ce.target_band,
+              (SELECT cl.order_index FROM class_lessons cl
+               WHERE cl.class_id = c.id AND cl.status != 'taught'
+               ORDER BY cl.order_index ASC LIMIT 1) AS next_order,
+              (SELECT cl.title FROM class_lessons cl
+               WHERE cl.class_id = c.id AND cl.status != 'taught'
+               ORDER BY cl.order_index ASC LIMIT 1) AS next_title
+       FROM class_enrollments ce
+       JOIN classes c ON c.id = ce.class_id
+       WHERE ce.student_id = ?
+       ORDER BY ce.joined_at DESC
+       LIMIT 1`,
+      [user.id]
+    );
 
     if (classInfo && cards.length < 4) {
       const weekNum = classInfo.next_order
@@ -527,16 +504,14 @@ function getStudentNotifications(user: SessionUser): HomeNotification[] {
     }
   }
 
-  // 6. Overall completion progress card if still under 4
   if (cards.length < 4) {
-    const stats = db
-      .prepare(
-        `SELECT COUNT(*) AS total,
-                SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS done
-         FROM student_assignments
-         WHERE student_id = ?`
-      )
-      .get(user.id) as { total: number; done: number | null };
+    const stats = await queryOne<{ total: number; done: number | null }>(
+      `SELECT COUNT(*) AS total,
+              SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS done
+       FROM student_assignments
+       WHERE student_id = ?`,
+      [user.id]
+    );
 
     const done = stats?.done ?? 0;
     const total = stats?.total ?? 0;
@@ -617,9 +592,9 @@ function getGuestNotifications(): HomeNotification[] {
   ];
 }
 
-export function getHomeNotifications(
+export async function getHomeNotifications(
   user: SessionUser | null
-): HomeNotification[] {
+): Promise<HomeNotification[]> {
   if (!user) return getGuestNotifications();
   if (user.role === "teacher") return getTeacherNotifications(user);
   return getStudentNotifications(user);

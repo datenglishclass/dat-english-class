@@ -4,10 +4,10 @@ import { getCurrentUser } from "@/lib/auth";
 import { getStreakHubData } from "@/lib/streaks";
 
 export async function GET() {
-  ensureBootstrapped();
+  await ensureBootstrapped();
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: "Chưa đăng nhập." }, { status: 401 });
   }
-  return NextResponse.json(getStreakHubData(user));
+  return NextResponse.json(await getStreakHubData(user));
 }

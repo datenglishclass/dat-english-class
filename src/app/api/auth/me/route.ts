@@ -3,7 +3,7 @@ import { ensureBootstrapped } from "@/lib/bootstrap";
 import { getCurrentUser } from "@/lib/auth";
 
 export async function GET() {
-  ensureBootstrapped();
+  await ensureBootstrapped();
   const user = await getCurrentUser();
   return NextResponse.json({ user });
 }

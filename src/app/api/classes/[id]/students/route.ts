@@ -2,8 +2,12 @@ import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ensureBootstrapped } from "@/lib/bootstrap";
-import { assertTeacherOwnsClass, getCurrentUser, hashPassword } from "@/lib/auth";
-import { getDb } from "@/lib/db";
+import {
+  assertTeacherOwnsClass,
+  getCurrentUser,
+  hashPassword,
+} from "@/lib/auth";
+import { execute, queryAll, queryOne } from "@/lib/db";
 
 const addStudentSchema = z.object({
   name: z.string().min(2),
@@ -18,14 +22,14 @@ export async function POST(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  ensureBootstrapped();
+  await ensureBootstrapped();
   const user = await getCurrentUser();
   if (!user || user.role !== "teacher") {
     return NextResponse.json({ error: "Không có quyền thực hiện." }, { status: 403 });
   }
 
   const { id: classId } = await context.params;
-  if (!assertTeacherOwnsClass(user.id, classId)) {
+  if (!(await assertTeacherOwnsClass(user.id, classId))) {
     return NextResponse.json({ error: "Bạn không quản lý lớp này." }, { status: 403 });
   }
 
@@ -38,13 +42,15 @@ export async function POST(
     );
   }
 
-  const db = getDb();
   const now = new Date().toISOString();
   const email = parsed.data.email.trim().toLowerCase();
 
-  let student = db
-    .prepare("SELECT id, name, email, role FROM users WHERE lower(email) = ?")
-    .get(email) as { id: string; name: string; email: string; role: string } | undefined;
+  let student = await queryOne<{
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+  }>("SELECT id, name, email, role FROM users WHERE lower(email) = ?", [email]);
 
   if (student && student.role !== "student") {
     return NextResponse.json(
@@ -58,32 +64,39 @@ export async function POST(
     const newId = `stu-${crypto.randomUUID().slice(0, 8)}`;
     const color = COLORS[Math.floor(Math.random() * COLORS.length)];
     const pwd = parsed.data.password || "demo1234";
-    db.prepare(
-      "INSERT INTO users (id, email, name, role, password_hash, avatar_color, created_at) VALUES (?, ?, ?, 'student', ?, ?, ?)"
-    ).run(newId, email, parsed.data.name.trim(), hashPassword(pwd), color, now);
-    student = { id: newId, name: parsed.data.name.trim(), email, role: "student" };
+    await execute(
+      "INSERT INTO users (id, email, name, role, password_hash, avatar_color, created_at) VALUES (?, ?, ?, 'student', ?, ?, ?)",
+      [newId, email, parsed.data.name.trim(), hashPassword(pwd), color, now]
+    );
+    student = {
+      id: newId,
+      name: parsed.data.name.trim(),
+      email,
+      role: "student",
+    };
     createdNewAccount = true;
   }
 
-  db.prepare(
-    "INSERT OR IGNORE INTO class_enrollments (id, class_id, student_id, target_band, joined_at) VALUES (?, ?, ?, ?, ?)"
-  ).run(
-    `enr-${crypto.randomUUID().slice(0, 8)}`,
-    classId,
-    student.id,
-    parsed.data.targetBand?.trim() || null,
-    now
+  await execute(
+    "INSERT INTO class_enrollments (id, class_id, student_id, target_band, joined_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (class_id, student_id) DO NOTHING",
+    [
+      `enr-${crypto.randomUUID().slice(0, 8)}`,
+      classId,
+      student.id,
+      parsed.data.targetBand?.trim() || null,
+      now,
+    ]
   );
 
-  // Sync existing class-wide assignments
-  const classAssignments = db
-    .prepare("SELECT id FROM assignments WHERE class_id = ? AND student_id IS NULL")
-    .all(classId) as { id: string }[];
-  const insertSA = db.prepare(
-    "INSERT OR IGNORE INTO student_assignments (id, assignment_id, student_id, class_id, status, updated_at) VALUES (?, ?, ?, ?, 'not_submitted', ?)"
+  const classAssignments = await queryAll<{ id: string }>(
+    "SELECT id FROM assignments WHERE class_id = ? AND student_id IS NULL",
+    [classId]
   );
   for (const a of classAssignments) {
-    insertSA.run(`sa-${crypto.randomUUID().slice(0, 8)}`, a.id, student.id, classId, now);
+    await execute(
+      "INSERT INTO student_assignments (id, assignment_id, student_id, class_id, status, updated_at) VALUES (?, ?, ?, ?, 'not_submitted', ?) ON CONFLICT (assignment_id, student_id) DO NOTHING",
+      [`sa-${crypto.randomUUID().slice(0, 8)}`, a.id, student.id, classId, now]
+    );
   }
 
   return NextResponse.json(

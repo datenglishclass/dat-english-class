@@ -3,14 +3,14 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ensureBootstrapped } from "@/lib/bootstrap";
 import { getCurrentUser } from "@/lib/auth";
-import { getDb } from "@/lib/db";
+import { execute, queryAll, queryOne } from "@/lib/db";
 
 const schema = z.object({
   inviteCode: z.string().min(3),
 });
 
 export async function POST(req: Request) {
-  ensureBootstrapped();
+  await ensureBootstrapped();
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: "Vui lòng đăng nhập." }, { status: 401 });
@@ -28,10 +28,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Mã mời không hợp lệ." }, { status: 400 });
   }
 
-  const db = getDb();
-  const cls = db
-    .prepare("SELECT id, name FROM classes WHERE upper(invite_code) = upper(?)")
-    .get(parsed.data.inviteCode.trim()) as { id: string; name: string } | undefined;
+  const cls = await queryOne<{ id: string; name: string }>(
+    "SELECT id, name FROM classes WHERE upper(invite_code) = upper(?)",
+    [parsed.data.inviteCode.trim()]
+  );
 
   if (!cls) {
     return NextResponse.json(
@@ -41,19 +41,20 @@ export async function POST(req: Request) {
   }
 
   const now = new Date().toISOString();
-  db.prepare(
-    "INSERT OR IGNORE INTO class_enrollments (id, class_id, student_id, joined_at) VALUES (?, ?, ?, ?)"
-  ).run(`enr-${crypto.randomUUID().slice(0, 8)}`, cls.id, user.id, now);
+  await execute(
+    "INSERT INTO class_enrollments (id, class_id, student_id, joined_at) VALUES (?, ?, ?, ?) ON CONFLICT (class_id, student_id) DO NOTHING",
+    [`enr-${crypto.randomUUID().slice(0, 8)}`, cls.id, user.id, now]
+  );
 
-  // Sync existing class-wide assignments for this student
-  const classAssignments = db
-    .prepare("SELECT id FROM assignments WHERE class_id = ? AND student_id IS NULL")
-    .all(cls.id) as { id: string }[];
-  const insertSA = db.prepare(
-    "INSERT OR IGNORE INTO student_assignments (id, assignment_id, student_id, class_id, status, updated_at) VALUES (?, ?, ?, ?, 'not_submitted', ?)"
+  const classAssignments = await queryAll<{ id: string }>(
+    "SELECT id FROM assignments WHERE class_id = ? AND student_id IS NULL",
+    [cls.id]
   );
   for (const a of classAssignments) {
-    insertSA.run(`sa-${crypto.randomUUID().slice(0, 8)}`, a.id, user.id, cls.id, now);
+    await execute(
+      "INSERT INTO student_assignments (id, assignment_id, student_id, class_id, status, updated_at) VALUES (?, ?, ?, ?, 'not_submitted', ?) ON CONFLICT (assignment_id, student_id) DO NOTHING",
+      [`sa-${crypto.randomUUID().slice(0, 8)}`, a.id, user.id, cls.id, now]
+    );
   }
 
   return NextResponse.json({ joinedClass: cls });

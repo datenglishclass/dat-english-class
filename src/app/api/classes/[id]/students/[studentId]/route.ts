@@ -5,22 +5,23 @@ import {
   assertTeacherOwnsClass,
   getCurrentUser,
 } from "@/lib/auth";
-import { getDb } from "@/lib/db";
+import { queryAll, queryOne } from "@/lib/db";
 
 export async function GET(
   _req: Request,
   context: { params: Promise<{ id: string; studentId: string }> }
 ) {
-  ensureBootstrapped();
+  await ensureBootstrapped();
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Chưa đăng nhập." }, { status: 401 });
 
   const { id: classId, studentId } = await context.params;
-  const isTeacher = user.role === "teacher" && assertTeacherOwnsClass(user.id, classId);
+  const isTeacher =
+    user.role === "teacher" && (await assertTeacherOwnsClass(user.id, classId));
   const isSelfStudent =
     user.role === "student" &&
     user.id === studentId &&
-    assertStudentInClass(user.id, classId);
+    (await assertStudentInClass(user.id, classId));
 
   if (!isTeacher && !isSelfStudent) {
     return NextResponse.json(
@@ -29,19 +30,18 @@ export async function GET(
     );
   }
 
-  const db = getDb();
-  const classInfo = db
-    .prepare("SELECT id, name, target_band, schedule_label FROM classes WHERE id = ?")
-    .get(classId);
+  const classInfo = await queryOne(
+    "SELECT id, name, target_band, schedule_label FROM classes WHERE id = ?",
+    [classId]
+  );
 
-  const student = db
-    .prepare(
-      `SELECT u.id, u.name, u.email, u.avatar_color, ce.target_band, ce.joined_at
-       FROM class_enrollments ce
-       JOIN users u ON u.id = ce.student_id
-       WHERE ce.class_id = ? AND ce.student_id = ?`
-    )
-    .get(classId, studentId);
+  const student = await queryOne(
+    `SELECT u.id, u.name, u.email, u.avatar_color, ce.target_band, ce.joined_at
+     FROM class_enrollments ce
+     JOIN users u ON u.id = ce.student_id
+     WHERE ce.class_id = ? AND ce.student_id = ?`,
+    [classId, studentId]
+  );
 
   if (!student) {
     return NextResponse.json(
@@ -50,16 +50,7 @@ export async function GET(
     );
   }
 
-  const items = db
-    .prepare(
-      `SELECT sa.id as student_assignment_id, sa.status, sa.updated_at,
-              a.id as assignment_id, a.title, a.prompt, a.skill, a.part_or_task, a.due_date, a.created_at
-       FROM student_assignments sa
-       JOIN assignments a ON a.id = sa.assignment_id
-       WHERE sa.class_id = ? AND sa.student_id = ?
-       ORDER BY a.created_at DESC`
-    )
-    .all(classId, studentId) as Array<{
+  const items = await queryAll<{
     student_assignment_id: string;
     status: string;
     updated_at: string;
@@ -70,51 +61,57 @@ export async function GET(
     part_or_task: string;
     due_date: string | null;
     created_at: string;
-  }>;
+  }>(
+    `SELECT sa.id as student_assignment_id, sa.status, sa.updated_at,
+            a.id as assignment_id, a.title, a.prompt, a.skill, a.part_or_task, a.due_date, a.created_at
+     FROM student_assignments sa
+     JOIN assignments a ON a.id = sa.assignment_id
+     WHERE sa.class_id = ? AND sa.student_id = ?
+     ORDER BY a.created_at DESC`,
+    [classId, studentId]
+  );
 
-  const enriched = items.map((item) => {
-    const saId = item.student_assignment_id as string;
-    const versions = db
-      .prepare(
+  const enriched = await Promise.all(
+    items.map(async (item) => {
+      const saId = item.student_assignment_id;
+      const versions = await queryAll(
         `SELECT sv.*, pf.original_name as audio_original_name, pf.mime_type as audio_mime_type
          FROM submission_versions sv
          LEFT JOIN private_files pf ON pf.id = sv.audio_file_id
          WHERE sv.student_assignment_id = ?
-         ORDER BY sv.version_number ASC`
-      )
-      .all(saId);
+         ORDER BY sv.version_number ASC`,
+        [saId]
+      );
 
-    const rawFbs = isTeacher
-      ? (db
-          .prepare(
-            "SELECT * FROM feedbacks WHERE student_assignment_id = ? ORDER BY created_at ASC"
+      const rawFbs = isTeacher
+        ? await queryAll<Record<string, unknown>>(
+            "SELECT * FROM feedbacks WHERE student_assignment_id = ? ORDER BY created_at ASC",
+            [saId]
           )
-          .all(saId) as Array<Record<string, unknown>>)
-      : (db
-          .prepare(
+        : await queryAll<Record<string, unknown>>(
             `SELECT id, student_assignment_id, submission_version_id, teacher_id, status,
                     strengths, areas_to_improve, next_action_goal, anchors_json,
                     criteria_scores_json, require_revision, recheck_outcome, sent_at, created_at, updated_at
              FROM feedbacks
              WHERE student_assignment_id = ? AND status = 'sent'
-             ORDER BY created_at ASC`
-          )
-          .all(saId) as Array<Record<string, unknown>>);
+             ORDER BY created_at ASC`,
+            [saId]
+          );
 
-    const feedbacks = rawFbs.map((f) => ({
-      ...f,
-      anchors: f.anchors_json ? JSON.parse(f.anchors_json as string) : [],
-      criteria_scores: f.criteria_scores_json
-        ? JSON.parse(f.criteria_scores_json as string)
-        : null,
-    }));
+      const feedbacks = rawFbs.map((f) => ({
+        ...f,
+        anchors: f.anchors_json ? JSON.parse(f.anchors_json as string) : [],
+        criteria_scores: f.criteria_scores_json
+          ? JSON.parse(f.criteria_scores_json as string)
+          : null,
+      }));
 
-    return { ...item, versions, feedbacks };
-  });
+      return { ...item, versions, feedbacks };
+    })
+  );
 
   const buildSkillTab = (skill: "speaking" | "writing") => {
     const history = enriched.filter((i) => i.skill === skill);
-    // Find latest sent feedback goal across this skill
     let currentGoal: {
       goal: string;
       assignmentTitle: string;
@@ -125,7 +122,10 @@ export async function GET(
 
     for (const h of history) {
       const sentFbs = (h.feedbacks as Array<Record<string, unknown>>).filter(
-        (f) => f.status === "sent" && typeof f.next_action_goal === "string" && f.next_action_goal.trim().length > 0
+        (f) =>
+          f.status === "sent" &&
+          typeof f.next_action_goal === "string" &&
+          f.next_action_goal.trim().length > 0
       );
       if (sentFbs.length > 0) {
         const latest = sentFbs[sentFbs.length - 1];
@@ -133,9 +133,9 @@ export async function GET(
         if (!currentGoal || ts > currentGoal.sentAt) {
           currentGoal = {
             goal: latest.next_action_goal as string,
-            assignmentTitle: h.title as string,
+            assignmentTitle: h.title,
             sentAt: ts,
-            studentAssignmentId: h.student_assignment_id as string,
+            studentAssignmentId: h.student_assignment_id,
             recheckOutcome: (latest.recheck_outcome as string | null) ?? null,
           };
         }

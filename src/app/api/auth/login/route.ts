@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ensureBootstrapped } from "@/lib/bootstrap";
-import { getDb } from "@/lib/db";
+import { queryOne } from "@/lib/db";
 import { createSession, verifyPassword } from "@/lib/auth";
 
 const loginSchema = z.object({
@@ -10,7 +10,7 @@ const loginSchema = z.object({
 });
 
 export async function POST(req: Request) {
-  ensureBootstrapped();
+  await ensureBootstrapped();
   try {
     const body = await req.json();
     const parsed = loginSchema.safeParse(body);
@@ -21,21 +21,17 @@ export async function POST(req: Request) {
       );
     }
 
-    const db = getDb();
-    const user = db
-      .prepare(
-        "SELECT id, email, name, role, password_hash, avatar_color FROM users WHERE lower(email) = lower(?)"
-      )
-      .get(parsed.data.email.trim()) as
-      | {
-          id: string;
-          email: string;
-          name: string;
-          role: "teacher" | "student";
-          password_hash: string;
-          avatar_color: string;
-        }
-      | undefined;
+    const user = await queryOne<{
+      id: string;
+      email: string;
+      name: string;
+      role: "teacher" | "student";
+      password_hash: string;
+      avatar_color: string;
+    }>(
+      "SELECT id, email, name, role, password_hash, avatar_color FROM users WHERE lower(email) = lower(?)",
+      [parsed.data.email.trim()]
+    );
 
     if (!user || !verifyPassword(parsed.data.password, user.password_hash)) {
       return NextResponse.json(

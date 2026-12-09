@@ -8,7 +8,7 @@ export default async function StudentLayout({
 }: {
   children: React.ReactNode;
 }) {
-  ensureBootstrapped();
+  await ensureBootstrapped();
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   if (user.role !== "student") redirect("/teacher/classes");
