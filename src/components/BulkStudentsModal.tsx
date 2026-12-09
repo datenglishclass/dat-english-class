@@ -21,13 +21,16 @@ const EMAIL_RE = /[^\s,;<>"']+@[^\s,;<>"']+\.[^\s,;<>"']+/;
 export function parseStudentList(text: string): { rows: Row[]; skipped: string[] } {
   const rows: Row[] = [];
   const skipped: string[] = [];
+  let lineNo = 0;
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
     if (!line) continue;
+    lineNo += 1;
     const match = line.match(EMAIL_RE);
     if (!match) {
       // A header row ("Họ tên / Email") is expected; anything else is reported.
-      if (!/e-?mail/i.test(line)) skipped.push(line.replace(/\t+/g, " · "));
+      const isHeader = lineNo === 1 && /e-?mail|họ.*tên|name/i.test(line);
+      if (!isHeader) skipped.push(line.replace(/\t+/g, " · "));
       continue;
     }
     const email = match[0].toLowerCase();
