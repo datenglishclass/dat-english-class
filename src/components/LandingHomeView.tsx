@@ -180,12 +180,12 @@ export function LandingHomeView({
       />
 
       {/* Minimalist Transparent Navigation Bar */}
-      <header className="relative z-30 mx-auto w-full max-w-7xl px-5 sm:px-8 pt-5 pb-2 flex items-center justify-between gap-4">
-        <Link href="/" className="flex items-center gap-2.5 group">
-          <span className="flex h-10 items-center justify-center rounded-xl bg-white/96 px-2.5 py-1.5 shadow-md group-hover:scale-105 transition">
+      <header className="relative z-30 mx-auto w-full max-w-7xl px-4 sm:px-8 pt-5 pb-2 flex items-center justify-between gap-3 sm:gap-4">
+        <Link href="/" className="flex min-w-0 items-center gap-2 sm:gap-2.5 group">
+          <span className="flex h-10 shrink-0 items-center justify-center rounded-xl bg-white/96 px-2 sm:px-2.5 py-1.5 shadow-md group-hover:scale-105 transition">
             <BrandMascot size={26} />
           </span>
-          <span className="text-lg font-extrabold tracking-tight text-white drop-shadow-xs">
+          <span className="whitespace-nowrap text-sm sm:text-lg font-extrabold tracking-tight text-white drop-shadow-xs">
             DAT&apos;S ENGLISH CLASS
           </span>
         </Link>
@@ -233,7 +233,7 @@ export function LandingHomeView({
           </nav>
         )}
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
           {user ? (
             <>
               <span className="hidden sm:inline-flex items-center gap-2 rounded-full bg-white/16 backdrop-blur-md border border-white/25 px-3.5 py-1.5 text-xs font-bold text-white">
@@ -245,18 +245,20 @@ export function LandingHomeView({
               </span>
               <Link
                 href={dashboardHref}
-                className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 sm:px-5 py-2 text-sm font-bold text-[#10243f] shadow-lg hover:bg-[#f4f8ff] hover:-translate-y-0.5 transition"
+                className="inline-flex min-h-11 sm:min-h-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-white px-4 sm:px-5 py-2 text-sm font-bold text-[#10243f] shadow-lg hover:bg-[#f4f8ff] hover:-translate-y-0.5 transition"
               >
-                Vào Dashboard
-                <ArrowRight className="h-4 w-4" />
+                <span className="sm:hidden">Vào lớp</span>
+                <span className="hidden sm:inline">Vào Dashboard</span>
+                <ArrowRight className="hidden sm:block h-4 w-4" />
               </Link>
+              {/* On phones, sign-out lives inside the app's own top bar */}
               <button
                 type="button"
                 onClick={handleLogout}
                 disabled={loggingOut}
                 title="Đăng xuất"
                 aria-label="Đăng xuất"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/92 border border-white text-[#10243f] shadow-lg hover:bg-white hover:-translate-y-0.5 transition cursor-pointer"
+                className="hidden sm:inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/92 border border-white text-[#10243f] shadow-lg hover:bg-white hover:-translate-y-0.5 transition cursor-pointer"
               >
                 <LogOut className="h-4 w-4" />
               </button>
@@ -265,16 +267,17 @@ export function LandingHomeView({
             <>
               <Link
                 href="/login"
-                className="text-sm font-semibold text-white/95 hover:text-white px-3 py-2 transition"
+                className="hidden sm:inline text-sm font-semibold text-white/95 hover:text-white px-3 py-2 transition"
               >
                 Đăng nhập
               </Link>
               <Link
                 href="/login"
-                className="inline-flex items-center gap-1.5 rounded-full bg-white px-5 py-2 text-sm font-bold text-[#10243f] shadow-lg hover:bg-[#f4f8ff] hover:-translate-y-0.5 transition"
+                className="inline-flex min-h-11 sm:min-h-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-white px-4 sm:px-5 py-2 text-sm font-bold text-[#10243f] shadow-lg hover:bg-[#f4f8ff] hover:-translate-y-0.5 transition"
               >
-                Bắt đầu
-                <ArrowRight className="h-4 w-4" />
+                <span className="sm:hidden">Đăng nhập</span>
+                <span className="hidden sm:inline">Bắt đầu</span>
+                <ArrowRight className="hidden sm:block h-4 w-4" />
               </Link>
             </>
           )}
@@ -289,7 +292,7 @@ export function LandingHomeView({
           className="pointer-events-auto relative z-30 lg:col-span-5 space-y-4 max-w-xl will-change-transform lg:pt-1"
         >
           <div
-            className="animate-hero-rise inline-flex items-center gap-2 rounded-full bg-white/16 backdrop-blur-md border border-white/28 px-3.5 py-1 text-[11px] font-extrabold uppercase tracking-[0.13em] text-white"
+            className="animate-hero-rise inline-flex items-center gap-2 rounded-full bg-white/16 backdrop-blur-md border border-white/28 px-3.5 py-1 text-[12px] font-extrabold uppercase tracking-[0.13em] text-white"
             style={{ animationDelay: "60ms" }}
           >
             <span className="h-2 w-2 rounded-full bg-[#86efac] animate-pulse" />
@@ -466,11 +469,11 @@ export function LandingHomeView({
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="flex items-center justify-between gap-2">
                         <span
-                          className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-extrabold tracking-tight whitespace-nowrap ${tone.badgeBg}`}
+                          className={`inline-block rounded-full px-2 py-0.5 text-[12px] font-extrabold tracking-tight whitespace-nowrap ${tone.badgeBg}`}
                         >
                           {item.badge}
                         </span>
-                        <span className="shrink-0 text-[10px] font-bold text-[#647b99] whitespace-nowrap">
+                        <span className="shrink-0 text-[12px] font-bold text-[#647b99] whitespace-nowrap">
                           {item.meta}
                         </span>
                       </div>
@@ -498,7 +501,7 @@ export function LandingHomeView({
 
       {/* Subtle Bottom Interactive Hint & Playful Scroll Pill to Thầy Đạt Promo Showcase */}
       <div className="relative z-30 mx-auto w-full max-w-7xl px-5 sm:px-8 pb-4 flex flex-wrap items-center justify-between gap-3 pointer-events-none">
-        <span className="hidden lg:inline-flex items-center gap-1.5 rounded-full bg-black/22 backdrop-blur-md border border-white/20 px-3 py-1 text-[11px] font-semibold text-white/92">
+        <span className="hidden lg:inline-flex items-center gap-1.5 rounded-full bg-black/22 backdrop-blur-md border border-white/20 px-3 py-1 text-[12px] font-semibold text-white/92">
           <Sparkles className="h-3 w-3 text-[#fde68a]" />
           3 bạn mascot bộ sách IELTS đang chơi tung sao · Nhấn vào để cổ vũ
         </span>

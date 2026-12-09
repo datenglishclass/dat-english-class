@@ -193,7 +193,7 @@ export function StudentFeedbackView() {
                     <SkillBadge skill={fb.skill} partOrTask={fb.part_or_task} />
                     <AssignmentStatusBadge status={fb.assignment_status} />
                     {fb.recheck_outcome === "improved" && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-700">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[12px] font-extrabold text-emerald-700">
                         <CheckCircle2 className="h-3 w-3" /> Đã cải thiện
                       </span>
                     )}
@@ -223,7 +223,7 @@ export function StudentFeedbackView() {
                 <div className="rounded-2xl border border-amber-200/90 bg-amber-50/55 p-3.5 flex items-start gap-2.5">
                   <Target className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
                   <div className="text-xs leading-relaxed text-[#10243f]">
-                    <span className="font-extrabold text-amber-800 uppercase tracking-wide text-[11px] block">
+                    <span className="font-extrabold text-amber-800 uppercase tracking-wide text-[12px] block">
                       Mục tiêu cải thiện lần tới
                     </span>
                     <p className="font-semibold mt-0.5">{fb.next_action_goal}</p>
@@ -236,7 +236,7 @@ export function StudentFeedbackView() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {fb.strengths && (
                     <div className="rounded-2xl border border-emerald-200/75 bg-emerald-50/40 p-3.5 space-y-1">
-                      <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 flex items-center gap-1.5">
+                      <p className="text-[12px] font-extrabold uppercase tracking-wider text-emerald-700 flex items-center gap-1.5">
                         <ThumbsUp className="h-3.5 w-3.5" /> Điểm làm tốt
                       </p>
                       <p className="text-xs text-[#1d3557] leading-relaxed whitespace-pre-line">
@@ -246,7 +246,7 @@ export function StudentFeedbackView() {
                   )}
                   {fb.areas_to_improve && (
                     <div className="rounded-2xl border border-blue-200/75 bg-[#f4f8ff] p-3.5 space-y-1">
-                      <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#1d5ec9] flex items-center gap-1.5">
+                      <p className="text-[12px] font-extrabold uppercase tracking-wider text-[#1d5ec9] flex items-center gap-1.5">
                         <Wrench className="h-3.5 w-3.5" /> Điểm cần chỉnh
                       </p>
                       <p className="text-xs text-[#1d3557] leading-relaxed whitespace-pre-line">
@@ -260,7 +260,7 @@ export function StudentFeedbackView() {
               {/* Timestamp / Quote Anchors */}
               {fb.anchors.length > 0 && (
                 <div className="space-y-1.5">
-                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#5c7494] flex items-center gap-1">
+                  <p className="text-[12px] font-extrabold uppercase tracking-wider text-[#5c7494] flex items-center gap-1">
                     <Sparkles className="h-3.5 w-3.5 text-[#f5a623]" />
                     Điểm ghim chi tiết ({fb.anchors.length})
                   </p>
@@ -296,7 +296,7 @@ export function StudentFeedbackView() {
                       <FileText className="h-4 w-4" />
                     </span>
                     <div className="min-w-0">
-                      <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#256fe5]">
+                      <p className="text-[12px] font-extrabold uppercase tracking-wider text-[#256fe5]">
                         File Word sửa bài từ giáo viên
                       </p>
                       <p className="text-xs font-bold text-[#10243f] truncate">

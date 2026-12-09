@@ -192,7 +192,7 @@ export function HomeworkTrackerView() {
       {/* Summary KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="card-soft p-4">
-          <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#5c7b8c]">
+          <p className="text-[12px] font-extrabold uppercase tracking-wider text-[#5c7b8c]">
             Tổng đợt bài tập
           </p>
           <p className="mt-1 text-2xl font-extrabold text-[#163242]">
@@ -200,7 +200,7 @@ export function HomeworkTrackerView() {
           </p>
         </div>
         <div className="card-soft p-4 border-emerald-200/80 bg-emerald-50/35">
-          <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700">
+          <p className="text-[12px] font-extrabold uppercase tracking-wider text-emerald-700">
             Đã làm / Đã nộp
           </p>
           <p className="mt-1 text-2xl font-extrabold text-emerald-800">
@@ -211,7 +211,7 @@ export function HomeworkTrackerView() {
           </p>
         </div>
         <div className="card-soft p-4 border-red-200/80 bg-red-50/35">
-          <p className="text-[11px] font-extrabold uppercase tracking-wider text-red-700">
+          <p className="text-[12px] font-extrabold uppercase tracking-wider text-red-700">
             Chưa làm
           </p>
           <p className="mt-1 text-2xl font-extrabold text-red-700">
@@ -219,7 +219,7 @@ export function HomeworkTrackerView() {
           </p>
         </div>
         <div className="card-soft p-4 border-orange-200/80 bg-orange-50/35">
-          <p className="text-[11px] font-extrabold uppercase tracking-wider text-orange-700">
+          <p className="text-[12px] font-extrabold uppercase tracking-wider text-orange-700">
             Chờ chấm / KT lại
           </p>
           <p className="mt-1 text-2xl font-extrabold text-orange-800">
@@ -271,7 +271,7 @@ export function HomeworkTrackerView() {
         {/* Clickable WEEK Quick-Jump Strip */}
         {groupedByWeek.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 w-full pt-2.5 border-t border-[#e5eefb]">
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#5c7494] mr-1">
+            <span className="text-[12px] font-extrabold uppercase tracking-wider text-[#5c7494] mr-1">
               Chuyển nhanh tuần:
             </span>
             <button
@@ -300,7 +300,7 @@ export function HomeworkTrackerView() {
                 >
                   <span>{week.label}</span>
                   <span
-                    className={`text-[10px] font-bold ${
+                    className={`text-[12px] font-bold ${
                       active ? "text-white/90" : "text-[#5c7494]"
                     }`}
                   >
@@ -308,7 +308,7 @@ export function HomeworkTrackerView() {
                   </span>
                   {week.totalMissing > 0 && (
                     <span
-                      className={`rounded-full px-1.5 py-0.2 text-[10px] font-extrabold ${
+                      className={`rounded-full px-1.5 py-0.2 text-[12px] font-extrabold ${
                         active
                           ? "bg-white/25 text-white"
                           : "bg-red-50 text-red-700 border border-red-200"
@@ -385,7 +385,7 @@ export function HomeworkTrackerView() {
                     <span className="text-xs font-bold text-[#527182]">
                       {week.items.length} bài tập
                     </span>
-                    <span className="hidden sm:inline text-[11px] font-semibold text-[#256fe5] opacity-85 group-hover:opacity-100">
+                    <span className="hidden sm:inline text-[12px] font-semibold text-[#256fe5] opacity-85 group-hover:opacity-100">
                       {isFocused
                         ? "Đang xem riêng tuần này · Bấm để xem tất cả"
                         : "Bấm để chuyển tới bài tập tuần này"}
@@ -418,7 +418,7 @@ export function HomeworkTrackerView() {
                           <div className="flex flex-wrap items-center gap-2">
                             <Link
                               href={`/teacher/classes/${hw.class_id}`}
-                              className="rounded-full bg-[#eef9f9] border border-[#cdeaea] px-2.5 py-0.5 text-[11px] font-extrabold text-[#163242] hover:border-[#2ec4b6]"
+                              className="rounded-full bg-[#eef9f9] border border-[#cdeaea] px-2.5 py-0.5 text-[12px] font-extrabold text-[#163242] hover:border-[#2ec4b6]"
                             >
                               {hw.class_name}
                             </Link>
@@ -427,7 +427,7 @@ export function HomeworkTrackerView() {
                               partOrTask={hw.part_or_task}
                             />
                             {hw.lesson_order_index !== null && (
-                              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-600">
+                              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[12px] font-bold text-slate-600">
                                 LESSON {hw.lesson_order_index}
                               </span>
                             )}
@@ -446,7 +446,7 @@ export function HomeworkTrackerView() {
                         {/* Compact Completion Progress */}
                         <div className="flex items-center gap-3 shrink-0">
                           <div className="w-32">
-                            <div className="flex items-center justify-between text-[11px] font-extrabold text-[#355464] mb-1">
+                            <div className="flex items-center justify-between text-[12px] font-extrabold text-[#355464] mb-1">
                               <span>Tiến độ nộp</span>
                               <span>
                                 {hw.submitted_count}/{hw.total_count} ({pct}%)
@@ -485,7 +485,7 @@ export function HomeworkTrackerView() {
                                   className="inline-flex items-center gap-2 rounded-full bg-white border border-red-200 px-3 py-1 text-xs font-bold text-[#163242] hover:border-red-400 transition"
                                 >
                                   <span
-                                    className="flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-extrabold text-white"
+                                    className="flex h-5 w-5 items-center justify-center rounded-full text-[12px] font-extrabold text-white"
                                     style={{
                                       backgroundColor: s.student_avatar_color,
                                     }}
@@ -519,7 +519,7 @@ export function HomeworkTrackerView() {
                                 >
                                   <span className="flex items-center gap-2 min-w-0">
                                     <span
-                                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-extrabold text-white"
+                                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[12px] font-extrabold text-white"
                                       style={{
                                         backgroundColor: s.student_avatar_color,
                                       }}
@@ -530,7 +530,7 @@ export function HomeworkTrackerView() {
                                       {s.student_name}
                                     </span>
                                     {s.version_count > 1 && (
-                                      <span className="rounded bg-cyan-50 px-1.5 py-0.5 text-[10px] font-extrabold text-teal-800">
+                                      <span className="rounded bg-cyan-50 px-1.5 py-0.5 text-[12px] font-extrabold text-teal-800">
                                         V{s.version_count}
                                       </span>
                                     )}

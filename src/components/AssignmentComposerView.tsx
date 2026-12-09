@@ -296,7 +296,7 @@ export function AssignmentComposerView({
                   );
                   setMakeCopyPerStudent(true);
                 }}
-                className="inline-flex items-center gap-1 rounded-full bg-[#eef9f9] border border-[#cdeaea] px-3 py-1 text-[11px] font-extrabold text-[#0f766e] hover:border-[#2ec4b6] cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-full bg-[#eef9f9] border border-[#cdeaea] px-3 py-1 text-[12px] font-extrabold text-[#0f766e] hover:border-[#2ec4b6] cursor-pointer"
               >
                 <Sparkles className="h-3 w-3 text-[#ff9f38]" />
                 Điền link Google Docs mẫu
@@ -363,7 +363,7 @@ export function AssignmentComposerView({
                       {templateDocTitle.trim() ||
                         `${title.trim() || "Bài tập"} (Google Docs)`}
                     </p>
-                    <p className="text-[11px] font-semibold text-[#1a73e8] flex items-center gap-1 mt-0.5">
+                    <p className="text-[12px] font-semibold text-[#1a73e8] flex items-center gap-1 mt-0.5">
                       <Copy className="h-3 w-3" />
                       {makeCopyPerStudent
                         ? "Mỗi học sinh sẽ nhận 1 bản sao Google Docs mang tên riêng để làm bài và nộp"
@@ -484,7 +484,7 @@ export function AssignmentComposerView({
                 <Users className="h-3.5 w-3.5 text-[#ff9f38]" />
                 Dành cho
               </label>
-              <span className="text-[11px] font-bold text-[#0f766e]">
+              <span className="text-[12px] font-bold text-[#0f766e]">
                 {assignAll ? students.length : selectedStudentIds.length}/
                 {students.length} học sinh
               </span>
@@ -522,7 +522,7 @@ export function AssignmentComposerView({
                   >
                     <span className="flex items-center gap-2 min-w-0">
                       <span
-                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-extrabold text-white"
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[12px] font-extrabold text-white"
                         style={{ backgroundColor: s.avatar_color }}
                       >
                         {s.name.slice(0, 1).toUpperCase()}

@@ -28,6 +28,22 @@ import {
 } from "./StatusBadge";
 import type { LessonStatus } from "@/lib/types";
 import { BulkStudentsModal } from "@/components/BulkStudentsModal";
+import { DangerZone } from "@/components/DangerZone";
+
+/** What the teacher can do next with one student's assignment. */
+function gradingAction(status: string): { primary: boolean; label: string } {
+  return {
+    primary: status === "pending_feedback" || status === "pending_recheck",
+    label:
+      status === "pending_recheck"
+        ? "Kiểm tra bản sửa"
+        : status === "pending_feedback"
+        ? "Chấm & Feedback"
+        : status === "not_submitted"
+        ? "Ghi feedback trực tiếp"
+        : "Xem bài & lịch sử",
+  };
+}
 
 interface ClassLesson {
   id: string;
@@ -390,28 +406,11 @@ export function ClassDetailView({ classId }: { classId: string }) {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={async () => {
-                const typed = window.prompt(
-                  `Xóa lớp "${classInfo.name}" cùng toàn bộ bài tập, bài nộp, feedback và file ghi âm? Không khôi phục được.
-
-Gõ XOA để xác nhận:`
-                );
-                if (typed?.trim().toUpperCase() !== "XOA") return;
-                const res = await fetch(`/api/classes/${classId}`, { method: "DELETE" });
-                if (res.ok) window.location.href = "/teacher/classes";
-                else window.alert("Không xóa được lớp.");
-              }}
-              className="inline-flex items-center gap-1.5 rounded-full bg-white/15 border border-white/40 px-4 py-2 text-xs font-bold text-white hover:bg-red-500/80 cursor-pointer"
-            >
-              Xóa lớp
-            </button>
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
             <button
               type="button"
               onClick={() => setShowStudentModal(true)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-white/95 px-4 py-2 text-xs font-extrabold text-[#163242] shadow-sm hover:bg-white cursor-pointer"
+              className="inline-flex min-h-11 sm:min-h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-white/95 px-3 sm:px-4 py-2 text-xs font-extrabold text-[#163242] shadow-sm hover:bg-white cursor-pointer"
             >
               <UserPlus className="h-3.5 w-3.5 text-[#2ec4b6]" />
               Thêm học sinh
@@ -419,14 +418,14 @@ Gõ XOA để xác nhận:`
             <button
               type="button"
               onClick={() => setShowBulkModal(true)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-white/95 px-4 py-2 text-xs font-extrabold text-[#163242] shadow-sm hover:bg-white cursor-pointer"
+              className="inline-flex min-h-11 sm:min-h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-white/95 px-3 sm:px-4 py-2 text-xs font-extrabold text-[#163242] shadow-sm hover:bg-white cursor-pointer"
             >
               <UserPlus className="h-3.5 w-3.5 text-[#256fe5]" />
               Thêm nhiều em
             </button>
             <Link
               href={`/teacher/classes/${classId}/assignments/new`}
-              className="btn-tangerine inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-extrabold"
+              className="btn-tangerine col-span-2 inline-flex items-center justify-center gap-1.5 rounded-full px-5 py-2 text-xs font-extrabold"
             >
               <Plus className="h-4 w-4" />
               Giao bài tập mới
@@ -440,7 +439,7 @@ Gõ XOA để xác nhận:`
         {/* 1. Buổi vừa dạy */}
         <div className="card-soft p-5 flex flex-col justify-between gap-3">
           <div>
-            <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#22a69c]">
+            <p className="text-[12px] font-extrabold uppercase tracking-wider text-[#22a69c]">
               Buổi vừa dạy
             </p>
             {data.lastTaughtLesson ? (
@@ -477,7 +476,7 @@ Gõ XOA để xác nhận:`
         {/* 2. Buổi tiếp theo */}
         <div className="card-soft p-5 flex flex-col justify-between gap-3">
           <div>
-            <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#0284c7]">
+            <p className="text-[12px] font-extrabold uppercase tracking-wider text-[#0284c7]">
               Buổi tiếp theo
             </p>
             {data.nextLesson ? (
@@ -509,7 +508,7 @@ Gõ XOA để xác nhận:`
         {/* 3. Nội dung cần ôn lại */}
         <div className="card-soft p-5 border-amber-200/90 bg-amber-50/35 flex flex-col justify-between gap-3">
           <div>
-            <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-700 flex items-center gap-1">
+            <p className="text-[12px] font-extrabold uppercase tracking-wider text-amber-700 flex items-center gap-1">
               <AlertTriangle className="h-3.5 w-3.5" />
               Nội dung cần ôn lại ({data.reviewItems.length})
             </p>
@@ -529,7 +528,7 @@ Gõ XOA để xác nhận:`
                       <p className="text-xs font-bold text-[#163242] line-clamp-2">
                         {item.review_needed_note || item.title}
                       </p>
-                      <p className="mt-1 text-[11px] font-bold text-amber-700">
+                      <p className="mt-1 text-[12px] font-bold text-amber-700">
                         {item.review_needs_scheduling
                           ? "• Cần xếp lịch ôn"
                           : item.review_target_lesson_title
@@ -556,7 +555,7 @@ Gõ XOA để xác nhận:`
         {/* 4. Bài cần giáo viên xử lý */}
         <div className="card-soft p-5 border-orange-200/90 bg-orange-50/35 flex flex-col justify-between gap-3">
           <div>
-            <p className="text-[11px] font-extrabold uppercase tracking-wider text-orange-700 flex items-center gap-1">
+            <p className="text-[12px] font-extrabold uppercase tracking-wider text-orange-700 flex items-center gap-1">
               <Sparkles className="h-3.5 w-3.5" />
               Bài cần giáo viên xử lý ({data.actionItems.length})
             </p>
@@ -576,13 +575,13 @@ Gõ XOA để xác nhận:`
                         <p className="truncate text-xs font-bold text-[#163242]">
                           {item.student_name}
                         </p>
-                        <p className="truncate text-[11px] text-[#5c7b8c]">
+                        <p className="truncate text-[12px] text-[#5c7b8c]">
                           {item.skill === "speaking" ? "Speaking" : "Writing"} ·{" "}
                           {item.part_or_task}
                         </p>
                       </div>
                       <span
-                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-[12px] font-extrabold ${
                           item.status === "pending_recheck"
                             ? "bg-teal-100 text-teal-800"
                             : "bg-orange-100 text-orange-800"
@@ -660,7 +659,7 @@ Gõ XOA để xác nhận:`
               <select
                 value={skillFilter}
                 onChange={(e) => setSkillFilter(e.target.value)}
-                className="pill-input px-3 py-1.5 text-xs font-semibold bg-white"
+                className="pill-input px-3 py-2.5 sm:py-1.5 text-sm sm:text-xs font-semibold bg-white"
               >
                 <option value="all">Tất cả kỹ năng</option>
                 <option value="speaking">Speaking</option>
@@ -670,7 +669,7 @@ Gõ XOA để xác nhận:`
               <select
                 value={assignmentFilter}
                 onChange={(e) => setAssignmentFilter(e.target.value)}
-                className="pill-input px-3 py-1.5 text-xs font-semibold bg-white max-w-[240px]"
+                className="pill-input px-3 py-2.5 sm:py-1.5 text-sm sm:text-xs font-semibold bg-white max-w-[240px]"
               >
                 <option value="all">Tất cả đợt bài tập</option>
                 {data.assignments.map((a) => (
@@ -683,7 +682,7 @@ Gõ XOA để xác nhận:`
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="pill-input px-3 py-1.5 text-xs font-semibold bg-white"
+                className="pill-input px-3 py-2.5 sm:py-1.5 text-sm sm:text-xs font-semibold bg-white"
               >
                 <option value="all">Tất cả trạng thái</option>
                 <option value="not_submitted">Chưa nộp</option>
@@ -702,10 +701,76 @@ Gõ XOA để xác nhận:`
             </Link>
           </div>
 
-          <div className="overflow-x-auto">
+          {/* Phone: one card per row so the grading button is always in reach */}
+          <ul className="sm:hidden divide-y divide-[#eef7f7]">
+            {filteredTracking.length === 0 ? (
+              <li className="py-8 text-center text-sm text-[#6b8796]">
+                Không có bài tập nào khớp bộ lọc hiện tại.
+              </li>
+            ) : (
+              filteredTracking.map((row) => {
+                const action = gradingAction(row.status);
+                return (
+                  <li key={row.student_assignment_id} className="py-4 space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <Link
+                        href={`/teacher/classes/${classId}/students/${row.student_id}`}
+                        className="inline-flex min-w-0 items-center gap-2.5"
+                      >
+                        <span
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-extrabold text-white"
+                          style={{ backgroundColor: row.student_avatar_color }}
+                        >
+                          {row.student_name.slice(0, 1).toUpperCase()}
+                        </span>
+                        <span className="text-[15px] font-bold leading-snug text-[#163242]">
+                          {row.student_name}
+                        </span>
+                      </Link>
+                      <div className="shrink-0 pt-1.5">
+                        <AssignmentStatusBadge status={row.status} />
+                      </div>
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold text-[#163242] leading-snug">
+                        {row.assignment_title}
+                      </p>
+                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs font-semibold text-[#527182]">
+                        <SkillBadge skill={row.skill} partOrTask={row.part_or_task} />
+                        {row.due_date && <span>Hạn nộp: {row.due_date}</span>}
+                        <span>
+                          {row.version_count > 0
+                            ? `${row.version_count} bản nộp`
+                            : "Chưa có file"}
+                        </span>
+                        {row.latest_feedback_status === "draft" && (
+                          <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[12px] font-bold text-slate-700">
+                            Có nháp
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <Link
+                      href={`/teacher/grading/${row.student_assignment_id}`}
+                      className={`flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full px-4 text-sm font-extrabold transition ${
+                        action.primary
+                          ? "btn-tangerine"
+                          : "border border-[#cde6e8] bg-white text-[#163242] hover:border-[#2ec4b6]"
+                      }`}
+                    >
+                      {action.label}
+                      <ArrowRight className="h-4 w-4" />
+                    </Link>
+                  </li>
+                );
+              })
+            )}
+          </ul>
+
+          <div className="hidden sm:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-[#e0f0f0] text-[11px] font-extrabold uppercase tracking-wider text-[#5c7b8c]">
+                <tr className="border-b border-[#e0f0f0] text-[12px] font-extrabold uppercase tracking-wider text-[#5c7b8c]">
                   <th className="py-3 pr-4">Học sinh</th>
                   <th className="py-3 pr-4">Đợt bài tập</th>
                   <th className="py-3 pr-4">Kỹ năng</th>
@@ -751,7 +816,7 @@ Gõ XOA để xác nhận:`
                           {row.assignment_title}
                         </p>
                         {row.due_date && (
-                          <p className="text-[11px] text-[#6b8796]">
+                          <p className="text-[12px] text-[#6b8796]">
                             Hạn nộp: {row.due_date}
                           </p>
                         )}
@@ -767,7 +832,7 @@ Gõ XOA để xác nhận:`
                           ? `${row.version_count} bản nộp`
                           : "Chưa có file"}
                         {row.latest_feedback_status === "draft" && (
-                          <span className="ml-1.5 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
+                          <span className="ml-1.5 rounded bg-slate-200 px-1.5 py-0.5 text-[12px] font-bold text-slate-700">
                             Có nháp
                           </span>
                         )}
@@ -778,20 +843,13 @@ Gõ XOA để xác nhận:`
                       <td className="py-3.5 text-right">
                         <Link
                           href={`/teacher/grading/${row.student_assignment_id}`}
-                          className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-extrabold transition ${
-                            row.status === "pending_feedback" ||
-                            row.status === "pending_recheck"
+                          className={`inline-flex min-h-9 items-center gap-1 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-extrabold transition ${
+                            gradingAction(row.status).primary
                               ? "btn-tangerine"
                               : "border border-[#cde6e8] bg-white text-[#163242] hover:border-[#2ec4b6]"
                           }`}
                         >
-                          {row.status === "pending_recheck"
-                            ? "Kiểm tra bản sửa"
-                            : row.status === "pending_feedback"
-                            ? "Chấm & Feedback"
-                            : row.status === "not_submitted"
-                            ? "Ghi feedback trực tiếp"
-                            : "Xem bài & lịch sử"}
+                          {gradingAction(row.status).label}
                         </Link>
                       </td>
                     </tr>
@@ -864,7 +922,7 @@ Gõ XOA để xác nhận:`
                             }`}
                           >
                             <div className="flex items-center gap-3 min-w-0">
-                              <span className="shrink-0 rounded-xl bg-[#e6f7f6] border border-[#bde8e5] px-2.5 py-1 text-[11px] font-extrabold tracking-wide text-[#0f766e]">
+                              <span className="shrink-0 rounded-xl bg-[#e6f7f6] border border-[#bde8e5] px-2.5 py-1 text-[12px] font-extrabold tracking-wide text-[#0f766e]">
                                 LESSON {lesson.order_index}
                               </span>
                               <span className="truncate text-sm font-bold text-[#163242]">
@@ -875,7 +933,7 @@ Gõ XOA để xác nhận:`
                             <div className="flex items-center gap-2 shrink-0">
                               {hasReview && (
                                 <span
-                                  className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[11px] font-extrabold text-amber-800"
+                                  className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[12px] font-extrabold text-amber-800"
                                   title={
                                     lesson.review_needed_note || "Cần ôn lại"
                                   }
@@ -938,7 +996,7 @@ Gõ XOA để xác nhận:`
                                     <div className="rounded-2xl bg-amber-50 border border-amber-200 px-3.5 py-2 text-xs text-amber-900">
                                       <strong>Cần ôn lại:</strong>{" "}
                                       {lesson.review_needed_note}{" "}
-                                      <span className="ml-1 inline-block rounded-full bg-amber-200/70 px-2 py-0.5 text-[11px] font-extrabold">
+                                      <span className="ml-1 inline-block rounded-full bg-amber-200/70 px-2 py-0.5 text-[12px] font-extrabold">
                                         {lesson.review_needs_scheduling
                                           ? "Cần xếp lịch"
                                           : lesson.review_target_lesson_title
@@ -1148,7 +1206,7 @@ Gõ XOA để xác nhận:`
                   </h3>
                   <p className="text-xs text-[#5c7b8c] truncate">{s.email}</p>
                   {s.target_band && (
-                    <span className="mt-1 inline-block rounded-full bg-[#fff3e4] px-2 py-0.5 text-[11px] font-bold text-[#c25e00]">
+                    <span className="mt-1 inline-block rounded-full bg-[#fff3e4] px-2 py-0.5 text-[12px] font-bold text-[#c25e00]">
                       Mục tiêu {s.target_band}
                     </span>
                   )}
@@ -1157,7 +1215,7 @@ Gõ XOA để xác nhận:`
 
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <div className="rounded-xl bg-orange-50 px-3 py-2">
-                  <p className="text-[11px] text-orange-700 font-semibold">
+                  <p className="text-[12px] text-orange-700 font-semibold">
                     Chờ chấm / KT lại
                   </p>
                   <p className="text-base font-extrabold text-orange-800">
@@ -1165,7 +1223,7 @@ Gõ XOA để xác nhận:`
                   </p>
                 </div>
                 <div className="rounded-xl bg-emerald-50 px-3 py-2">
-                  <p className="text-[11px] text-emerald-700 font-semibold">
+                  <p className="text-[12px] text-emerald-700 font-semibold">
                     Hoàn tất
                   </p>
                   <p className="text-base font-extrabold text-emerald-800">
@@ -1192,6 +1250,26 @@ Gõ XOA để xác nhận:`
           ))}
         </div>
       )}
+
+      <DangerZone
+        title="Xóa lớp này"
+        description="Xóa lớp cùng toàn bộ bài tập, bài nộp, feedback và file ghi âm của lớp. Không khôi phục được."
+        buttonLabel="Xóa lớp"
+        onConfirm={async () => {
+          const typed = window.prompt(
+            `Xóa lớp "${classInfo.name}" cùng toàn bộ bài tập, bài nộp, feedback và file ghi âm? Không khôi phục được.
+
+Gõ XOA để xác nhận:`
+          );
+          if (typed?.trim().toUpperCase() !== "XOA") return null;
+          const res = await fetch(`/api/classes/${classId}`, { method: "DELETE" });
+          if (res.ok) {
+            window.location.href = "/teacher/classes";
+            return null;
+          }
+          return "Không xóa được lớp. Thử lại sau.";
+        }}
+      />
 
       {/* MODAL: Create Assignment */}
       {showAssignModal && (
@@ -1386,7 +1464,7 @@ Gõ XOA để xác nhận:`
                   placeholder="huy@student.vn"
                   className="pill-input w-full px-3.5 py-2 text-sm"
                 />
-                <p className="mt-1 text-[11px] text-[#5c7b8c]">
+                <p className="mt-1 text-[12px] text-[#5c7b8c]">
                   Nếu chưa có tài khoản, hệ thống tự tạo và hiện mật khẩu để
                   thầy/cô gửi cho học sinh.
                 </p>
@@ -1417,7 +1495,7 @@ Gõ XOA để xác nhận:`
                   <p>
                     Mật khẩu: <code className="font-bold select-all">{newAccount.password}</code>
                   </p>
-                  <p className="text-[11px] text-[#5c7b8c]">
+                  <p className="text-[12px] text-[#5c7b8c]">
                     Mật khẩu chỉ hiện một lần — hãy chép lại trước khi đóng.
                   </p>
                 </div>

@@ -438,7 +438,7 @@ export function GradingStudioView({
                   partOrTask={detail.part_or_task}
                 />
               </div>
-              <p className="text-[11px] font-medium text-[#527182] truncate">
+              <p className="text-[12px] font-medium text-[#527182] truncate">
                 {detail.title}
                 {siblings.length > 1
                   ? ` · Học sinh ${currentIdx + 1}/${siblings.length}`
@@ -516,7 +516,7 @@ export function GradingStudioView({
                   {detail.prompt.replace(/\s+/g, " ")}
                 </span>
               </div>
-              <span className="inline-flex items-center gap-1 shrink-0 text-[11px] font-bold text-[#0f766e]">
+              <span className="inline-flex items-center gap-1 shrink-0 text-[12px] font-bold text-[#0f766e]">
                 {showPrompt ? "Thu gọn" : "Xem đầy đủ"}
                 {showPrompt ? (
                   <ChevronUp className="h-3.5 w-3.5" />
@@ -536,7 +536,7 @@ export function GradingStudioView({
           {detail.student_doc_url && (
             <div className="rounded-2xl border border-[#cce4ff] bg-[#f4f9ff] px-4 py-3 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#1a73e8] text-white font-extrabold text-[11px]">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#1a73e8] text-white font-extrabold text-[12px]">
                   DOC
                 </span>
                 <div className="min-w-0">
@@ -544,7 +544,7 @@ export function GradingStudioView({
                     {detail.student_name} —{" "}
                     {detail.template_doc_title || detail.title}
                   </p>
-                  <p className="text-[11px] font-semibold text-[#1a73e8]">
+                  <p className="text-[12px] font-semibold text-[#1a73e8]">
                     {detail.make_copy_per_student
                       ? "Bản sao Google Docs riêng của học sinh"
                       : "Tài liệu Google Docs đính kèm"}
@@ -569,7 +569,7 @@ export function GradingStudioView({
                 <h2 className="text-sm font-extrabold text-[#163242]">
                   Bài làm của học sinh
                 </h2>
-                <span className="rounded-full bg-[#eef9f9] px-2.5 py-0.5 text-[11px] font-bold text-[#0f766e]">
+                <span className="rounded-full bg-[#eef9f9] px-2.5 py-0.5 text-[12px] font-bold text-[#0f766e]">
                   {versions.length} phiên bản
                 </span>
               </div>
@@ -615,7 +615,7 @@ export function GradingStudioView({
                   >
                     <div className="flex items-center justify-between">
                       <span
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold text-white ${
+                        className={`rounded-full px-2.5 py-0.5 text-[12px] font-extrabold text-white ${
                           i === 1 ? "bg-[#0f766e]" : "bg-[#163242]"
                         }`}
                       >
@@ -623,7 +623,7 @@ export function GradingStudioView({
                           ? "Bài gốc (V1)"
                           : `Bản sửa V${ver.version_number}`}
                       </span>
-                      <span className="text-[11px] font-semibold text-[#5c7b8c]">
+                      <span className="text-[12px] font-semibold text-[#5c7b8c]">
                         {ver.submitted_at.slice(0, 10)}
                       </span>
                     </div>
@@ -730,7 +730,7 @@ export function GradingStudioView({
                   {activeVersion.content_text &&
                     (isSpeaking ? (
                       <div className="rounded-2xl border border-[#d8eeee] bg-[#fafefe] p-4 space-y-1">
-                        <p className="text-[11px] font-extrabold uppercase tracking-wide text-[#5c7b8c]">
+                        <p className="text-[12px] font-extrabold uppercase tracking-wide text-[#5c7b8c]">
                           Ghi chú kèm bản thu
                         </p>
                         <p className="whitespace-pre-line text-sm leading-relaxed text-[#163242]">
@@ -766,7 +766,7 @@ export function GradingStudioView({
                     </span>
                     {fb.recheck_outcome && (
                       <span
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
+                        className={`rounded-full px-2.5 py-0.5 text-[12px] font-extrabold ${
                           fb.recheck_outcome === "improved"
                             ? "bg-emerald-100 text-emerald-800"
                             : "bg-amber-100 text-amber-800"
@@ -801,7 +801,7 @@ export function GradingStudioView({
                           onClick={() =>
                             a.type === "timestamp" ? seekAudio(a.ref) : undefined
                           }
-                          className="inline-flex items-center gap-1 rounded-full bg-white border border-[#cde6e8] px-2.5 py-0.5 text-[11px] font-bold text-[#163242] hover:border-[#ff9f38] transition cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-full bg-white border border-[#cde6e8] px-2.5 py-0.5 text-[12px] font-bold text-[#163242] hover:border-[#ff9f38] transition cursor-pointer"
                         >
                           {a.type === "timestamp" ? (
                             <Clock className="h-3 w-3 text-[#ff9f38]" />
@@ -842,7 +842,7 @@ export function GradingStudioView({
               <Target className="h-4 w-4" />
             </span>
             <div className="min-w-0 text-xs">
-              <p className="font-extrabold uppercase tracking-wider text-[10px] text-[#c25e00]">
+              <p className="font-extrabold uppercase tracking-wider text-[12px] text-[#c25e00]">
                 Mục tiêu gần nhất ({isSpeaking ? "Speaking" : "Writing"})
               </p>
               {latestSkillGoal ? (
@@ -871,11 +871,11 @@ export function GradingStudioView({
                 </h3>
                 <div className="flex items-center gap-2">
                   {isDirty && (
-                    <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-800">
+                    <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[12px] font-extrabold text-amber-800">
                       Chưa lưu
                     </span>
                   )}
-                  <span className="hidden sm:inline text-[10px] font-semibold text-[#6b8796]">
+                  <span className="hidden sm:inline text-[12px] font-semibold text-[#6b8796]">
                     Ctrl+S lưu nháp · Ctrl+Enter gửi
                   </span>
                 </div>
@@ -898,7 +898,7 @@ export function GradingStudioView({
                           setExistingFeedbackFileName(null);
                           setIsDirty(true);
                         }}
-                        className="text-[11px] font-bold text-red-600 hover:underline cursor-pointer"
+                        className="text-[12px] font-bold text-red-600 hover:underline cursor-pointer"
                       >
                         Gỡ file
                       </button>
@@ -930,7 +930,7 @@ export function GradingStudioView({
               {/* 1. Điểm làm tốt */}
               <div>
                 <label className="flex items-center gap-1.5 text-xs font-extrabold text-emerald-800 mb-1">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-100 text-[11px]">
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-100 text-[12px]">
                     1
                   </span>
                   Điểm làm tốt
@@ -951,7 +951,7 @@ export function GradingStudioView({
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <label className="flex items-center gap-1.5 text-xs font-extrabold text-orange-800">
-                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-orange-100 text-[11px]">
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-orange-100 text-[12px]">
                       2
                     </span>
                     Chỗ cần sửa
@@ -959,7 +959,7 @@ export function GradingStudioView({
                   <button
                     type="button"
                     onClick={() => setShowManualAnchor((v) => !v)}
-                    className="text-[11px] font-bold text-[#0f766e] hover:underline cursor-pointer"
+                    className="text-[12px] font-bold text-[#0f766e] hover:underline cursor-pointer"
                   >
                     {showManualAnchor
                       ? "Ẩn nhập thủ công"
@@ -1066,7 +1066,7 @@ export function GradingStudioView({
               {/* 3. Việc cần làm ở lần tới */}
               <div>
                 <label className="flex items-center gap-1.5 text-xs font-extrabold text-[#c25e00] mb-1">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#fff0db] text-[11px]">
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#fff0db] text-[12px]">
                     3
                   </span>
                   Việc cần làm ở lần tới
@@ -1171,7 +1171,7 @@ export function GradingStudioView({
 
               {showScores && (
                 <div className="rounded-2xl bg-[#f7fcfc] border border-[#d8eeee] p-3.5 space-y-2">
-                  <div className="flex items-center justify-between text-[11px]">
+                  <div className="flex items-center justify-between text-[12px]">
                     <span className="font-extrabold text-[#355464]">
                       Điểm tiêu chí (để trống nếu bài luyện ngắn)
                     </span>
@@ -1180,7 +1180,7 @@ export function GradingStudioView({
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {criteriaList.map((c) => (
                       <div key={c.key}>
-                        <label className="block text-[11px] font-bold text-[#527182] mb-0.5">
+                        <label className="block text-[12px] font-bold text-[#527182] mb-0.5">
                           {c.key}
                         </label>
                         <input
@@ -1207,7 +1207,7 @@ export function GradingStudioView({
 
               {showPrivateNote && (
                 <div>
-                  <label className="block text-[11px] font-bold text-[#5c7b8c] mb-1">
+                  <label className="block text-[12px] font-bold text-[#5c7b8c] mb-1">
                     Ghi chú riêng của giáo viên (học sinh KHÔNG thấy)
                   </label>
                   <input

@@ -102,12 +102,12 @@ export function TeacherTeamPanel() {
               <p className="text-sm font-bold text-[#10243f]">
                 {t.name}
                 {t.isMain && (
-                  <span className="ml-2 rounded-full bg-[#eef5ff] px-2 py-0.5 text-[10px] font-bold text-[#256fe5]">
+                  <span className="ml-2 rounded-full bg-[#eef5ff] px-2 py-0.5 text-[12px] font-bold text-[#256fe5]">
                     Tài khoản chính
                   </span>
                 )}
                 {t.disabled && (
-                  <span className="ml-2 rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-600">
+                  <span className="ml-2 rounded-full bg-red-50 px-2 py-0.5 text-[12px] font-bold text-red-600">
                     Đã khóa
                   </span>
                 )}

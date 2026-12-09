@@ -168,7 +168,7 @@ export default function LoginPage() {
                     <p className="truncate text-xs font-extrabold text-[#10243f]">
                       {acc.label}
                     </p>
-                    <p className="truncate text-[11px] text-[#5c7494]">
+                    <p className="truncate text-[12px] text-[#5c7494]">
                       {acc.role}
                     </p>
                   </div>

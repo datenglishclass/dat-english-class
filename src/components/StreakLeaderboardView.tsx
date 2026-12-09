@@ -182,16 +182,16 @@ function MilestoneCard({ item }: { item: StreakMilestoneDef }) {
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-1">
           <span
-            className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${themeStyles.pill}`}
+            className={`rounded-full px-2.5 py-0.5 text-[12px] font-extrabold ${themeStyles.pill}`}
           >
             {item.shortTitle}
           </span>
           {item.unlocked ? (
-            <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-500 px-2 py-0.5 text-[10px] font-extrabold text-white">
+            <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-500 px-2 py-0.5 text-[12px] font-extrabold text-white">
               <Check className="h-3 w-3 stroke-[3]" /> Đạt
             </span>
           ) : (
-            <span className="text-[10px] font-bold text-[#647b99]">
+            <span className="text-[12px] font-bold text-[#647b99]">
               Còn {item.daysRemaining}d
             </span>
           )}
@@ -201,7 +201,7 @@ function MilestoneCard({ item }: { item: StreakMilestoneDef }) {
 
         <div>
           <h3 className="text-sm font-extrabold text-[#10243f]">{item.title}</h3>
-          <p className="mt-0.5 text-[11px] font-medium text-[#546d8c] leading-snug">
+          <p className="mt-0.5 text-[12px] font-medium text-[#546d8c] leading-snug">
             {item.tagline}
           </p>
         </div>
@@ -215,7 +215,7 @@ function MilestoneCard({ item }: { item: StreakMilestoneDef }) {
             style={{ width: `${item.progressPct}%` }}
           />
         </div>
-        <p className="text-[10px] font-extrabold text-[#5c7494]">
+        <p className="text-[12px] font-extrabold text-[#5c7494]">
           {item.unlocked ? "Đã mở khóa huy hiệu!" : `${item.progressPct}% chặng đường`}
         </p>
       </div>
@@ -257,7 +257,7 @@ function BonusBadgePill({ badge }: { badge: BonusBadgeDef }) {
             <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-500" />
           )}
         </div>
-        <p className="text-[11px] font-medium text-[#546d8c] leading-snug mt-0.5">
+        <p className="text-[12px] font-medium text-[#546d8c] leading-snug mt-0.5">
           {badge.description}
         </p>
       </div>
@@ -302,7 +302,7 @@ function PodiumColumn({
     >
       {/* Floating Crown for #1 */}
       {place === 1 && (
-        <div className="mb-1.5 flex items-center gap-1 rounded-full bg-amber-100 border border-amber-300 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-800 animate-bounce">
+        <div className="mb-1.5 flex items-center gap-1 rounded-full bg-amber-100 border border-amber-300 px-2.5 py-0.5 text-[12px] font-extrabold text-amber-800 animate-bounce">
           <Crown className="h-3.5 w-3.5 fill-amber-400 text-amber-600" />
           Quán quân chuỗi
         </div>
@@ -319,7 +319,7 @@ function PodiumColumn({
           {entry.name.trim().slice(0, 1).toUpperCase()}
         </div>
         <span
-          className={`absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-extrabold shadow-xs ring-2 ring-white ${styles.badge}`}
+          className={`absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full text-[12px] font-extrabold shadow-xs ring-2 ring-white ${styles.badge}`}
         >
           {place}
         </span>
@@ -333,7 +333,7 @@ function PodiumColumn({
           <p className="text-xs sm:text-sm font-extrabold text-[#10243f] line-clamp-1">
             {entry.name}
           </p>
-          <p className="text-[10px] font-bold text-[#4b6584] truncate">
+          <p className="text-[12px] font-bold text-[#4b6584] truncate">
             {entry.className.split("·")[0]?.trim()}
           </p>
         </div>
@@ -350,13 +350,13 @@ function PodiumColumn({
             entry.unlockedMilestones.map((m) => (
               <span
                 key={m}
-                className="rounded-full bg-[#10243f] px-2 py-0.5 text-[9px] font-extrabold text-white"
+                className="rounded-full bg-[#10243f] px-2 py-0.5 text-[12px] font-extrabold text-white"
               >
                 {m}D
               </span>
             ))
           ) : (
-            <span className="text-[10px] font-bold text-[#5c7494]">
+            <span className="text-[12px] font-bold text-[#5c7494]">
               Đang tăng tốc
             </span>
           )}
@@ -454,7 +454,7 @@ export function StreakLeaderboardView() {
 
           <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
             <div className="lg:col-span-7 space-y-3">
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-white/20 backdrop-blur-xs px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-white/20 backdrop-blur-xs px-3 py-1 text-[12px] font-extrabold uppercase tracking-wider">
                 <Zap className="h-3.5 w-3.5 text-[#fde047]" />
                 Chuỗi làm bài &amp; Rèn luyện IELTS
               </div>
@@ -493,7 +493,7 @@ export function StreakLeaderboardView() {
                         : "bg-black/15 text-white/70 border-white/15"
                     }`}
                   >
-                    <span className="text-[10px] font-extrabold">
+                    <span className="text-[12px] font-extrabold">
                       {day.dayLabel}
                     </span>
                     {day.active ? (
@@ -557,7 +557,7 @@ export function StreakLeaderboardView() {
         <section className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#ff8c24] via-[#ff6b35] to-[#e63946] p-6 sm:p-8 text-white shadow-xl">
           <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-[12px] font-extrabold uppercase tracking-wider">
                 <Trophy className="h-3.5 w-3.5 text-[#fde047]" />
                 Bảng vinh danh giữ chuỗi toàn lớp
               </span>
@@ -572,17 +572,17 @@ export function StreakLeaderboardView() {
             <div className="grid grid-cols-3 gap-2.5 shrink-0">
               <div className="rounded-2xl bg-white/18 backdrop-blur-sm border border-white/25 px-4 py-3 text-center">
                 <p className="text-2xl font-black">{data.classSummary.topStreak}d</p>
-                <p className="text-[10px] font-bold text-white/90">Chuỗi cao nhất</p>
+                <p className="text-[12px] font-bold text-white/90">Chuỗi cao nhất</p>
               </div>
               <div className="rounded-2xl bg-white/18 backdrop-blur-sm border border-white/25 px-4 py-3 text-center">
                 <p className="text-2xl font-black">
                   {data.classSummary.activeTodayCount}/{data.classSummary.totalStudents}
                 </p>
-                <p className="text-[10px] font-bold text-white/90">Học hôm nay</p>
+                <p className="text-[12px] font-bold text-white/90">Học hôm nay</p>
               </div>
               <div className="rounded-2xl bg-white/18 backdrop-blur-sm border border-white/25 px-4 py-3 text-center">
                 <p className="text-2xl font-black">{data.classSummary.legend30Count}</p>
-                <p className="text-[10px] font-bold text-white/90">Mốc 30 ngày</p>
+                <p className="text-[12px] font-bold text-white/90">Mốc 30 ngày</p>
               </div>
             </div>
           </div>
@@ -731,17 +731,17 @@ export function StreakLeaderboardView() {
                       {entry.name}
                     </p>
                     {entry.isCurrentUser && (
-                      <span className="rounded-full bg-[#ff6b35] px-2 py-0.5 text-[10px] font-extrabold text-white">
+                      <span className="rounded-full bg-[#ff6b35] px-2 py-0.5 text-[12px] font-extrabold text-white">
                         Bạn
                       </span>
                     )}
                     {entry.activeToday && (
-                      <span className="hidden sm:inline-flex items-center gap-0.5 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                      <span className="hidden sm:inline-flex items-center gap-0.5 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[12px] font-bold text-emerald-700">
                         Hôm nay ✓
                       </span>
                     )}
                   </div>
-                  <p className="text-[11px] font-medium text-[#5c7494] truncate">
+                  <p className="text-[12px] font-medium text-[#5c7494] truncate">
                     {entry.className} · Kỷ lục: {entry.longestStreak} ngày
                   </p>
                 </div>
@@ -760,7 +760,7 @@ export function StreakLeaderboardView() {
                             ? `Đã đạt huy hiệu ${m} ngày`
                             : `Chưa đạt mốc ${m} ngày`
                         }
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                        className={`rounded-full px-2 py-0.5 text-[12px] font-extrabold ${
                           has
                             ? m === 30
                               ? "bg-violet-600 text-white"

@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+/* Readable floor for the app's dense screens: Tailwind's 12px "xs" becomes 13px,
+   and no text goes below 12px (arbitrary 9-11px sizes were raised to 12px). */
+@theme {
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.45;
+}
+
 :root {
   --sky-cobalt: #226ce0;
   --sky-bright: #3b8af0;
@@ -71,6 +78,19 @@ body {
 .btn-mint:hover:not(:disabled) {
   filter: brightness(1.05);
   transform: translateY(-1px);
+}
+
+/* Comfortable tap targets for the two CTA styles: 36px with a mouse, 44px on phones */
+.btn-tangerine,
+.btn-mint {
+  min-height: 2.25rem;
+}
+
+@media (max-width: 639px) {
+  .btn-tangerine,
+  .btn-mint {
+    min-height: 2.75rem;
+  }
 }
 
 /* Crisp Cloud-White Floating Card */

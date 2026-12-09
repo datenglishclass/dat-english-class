@@ -432,7 +432,7 @@ export function CurriculumsView() {
                     }`}
                   >
                     {l.reviewReason && (
-                      <p className="text-[11px] font-bold text-amber-800 flex items-center gap-1">
+                      <p className="text-[12px] font-bold text-amber-800 flex items-center gap-1">
                         <AlertCircle className="h-3.5 w-3.5" /> {l.reviewReason}
                       </p>
                     )}
@@ -514,7 +514,7 @@ export function CurriculumsView() {
                     {c.name}
                   </h3>
                   {Boolean(c.is_demo) && (
-                    <span className="shrink-0 rounded-full bg-[#fff3e4] border border-[#ffd8ad] px-2 py-0.5 text-[10px] font-extrabold text-[#c25e00]">
+                    <span className="shrink-0 rounded-full bg-[#fff3e4] border border-[#ffd8ad] px-2 py-0.5 text-[12px] font-extrabold text-[#c25e00]">
                       Demo
                     </span>
                   )}
@@ -522,7 +522,7 @@ export function CurriculumsView() {
                 <p className="mt-1 text-xs text-[#527182] line-clamp-2">
                   {c.description}
                 </p>
-                <div className="mt-2.5 flex items-center gap-3 text-[11px] font-bold text-[#0f766e]">
+                <div className="mt-2.5 flex items-center gap-3 text-[12px] font-bold text-[#0f766e]">
                   <span>{c.lesson_count} buổi học</span>
                   <span>•</span>
                   <span>{c.class_count} lớp đang dùng</span>

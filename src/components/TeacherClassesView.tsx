@@ -304,7 +304,7 @@ export function TeacherClassesView() {
                         <Users className="h-3.5 w-3.5 text-[#ff9f38]" />
                         {cls.student_count} học sinh
                       </span>
-                      <span className="rounded-md bg-[#eef9f9] px-2 py-0.5 font-mono text-[11px] font-bold text-[#163242]">
+                      <span className="rounded-md bg-[#eef9f9] px-2 py-0.5 font-mono text-[12px] font-bold text-[#163242]">
                         Mã mời: {cls.invite_code}
                       </span>
                     </div>
@@ -324,7 +324,7 @@ export function TeacherClassesView() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                   <div className="rounded-2xl border border-[#e3f2f2] p-3 bg-white">
-                    <p className="text-[11px] font-bold uppercase tracking-wide text-[#5c7b8c]">
+                    <p className="text-[12px] font-bold uppercase tracking-wide text-[#5c7b8c]">
                       Buổi vừa dạy
                     </p>
                     {cls.lastTaught ? (
@@ -335,7 +335,7 @@ export function TeacherClassesView() {
                         <div className="flex items-center gap-1.5">
                           <LessonStatusBadge status={cls.lastTaught.status} />
                           {cls.lastTaught.taught_date && (
-                            <span className="text-[11px] text-[#5c7b8c]">
+                            <span className="text-[12px] text-[#5c7b8c]">
                               {cls.lastTaught.taught_date}
                             </span>
                           )}
@@ -347,7 +347,7 @@ export function TeacherClassesView() {
                   </div>
 
                   <div className="rounded-2xl border border-[#e3f2f2] p-3 bg-white">
-                    <p className="text-[11px] font-bold uppercase tracking-wide text-[#5c7b8c]">
+                    <p className="text-[12px] font-bold uppercase tracking-wide text-[#5c7b8c]">
                       Buổi tiếp theo
                     </p>
                     {cls.nextLesson ? (

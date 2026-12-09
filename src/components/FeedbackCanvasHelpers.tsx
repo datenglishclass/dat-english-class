@@ -167,7 +167,7 @@ export const SmoothAudioPlayer = forwardRef<
           <button
             type="button"
             onClick={() => onCaptureTimestamp(formatSeconds(currentTime))}
-            className="btn-tangerine inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-[11px] font-extrabold cursor-pointer"
+            className="btn-tangerine inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-[12px] font-extrabold cursor-pointer"
           >
             <Clock className="h-3.5 w-3.5" />
             Gắn mốc {formatSeconds(currentTime)}
@@ -243,7 +243,7 @@ export const SmoothAudioPlayer = forwardRef<
                 );
               })}
           </div>
-          <div className="flex items-center justify-between text-[11px] font-bold text-[#527182] tabular-nums">
+          <div className="flex items-center justify-between text-[12px] font-bold text-[#527182] tabular-nums">
             <span>{formatSeconds(currentTime)}</span>
             <span>{formatSeconds(duration)}</span>
           </div>
@@ -258,7 +258,7 @@ export const SmoothAudioPlayer = forwardRef<
               key={sp}
               type="button"
               onClick={() => setRate(sp)}
-              className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold transition cursor-pointer ${
+              className={`rounded-full px-2 py-0.5 text-[12px] font-extrabold transition cursor-pointer ${
                 rate === sp
                   ? "bg-[#163242] text-white"
                   : "bg-white border border-[#d4ecec] text-[#527182] hover:border-[#2ec4b6]"
@@ -281,7 +281,7 @@ export const SmoothAudioPlayer = forwardRef<
                     audioRef.current.play().catch(() => {});
                   }
                 }}
-                className="inline-flex items-center gap-1 rounded-full bg-[#fff3e4] border border-[#ffd8ad] px-2.5 py-0.5 text-[11px] font-extrabold text-[#c25e00] hover:bg-[#ffe8cc] transition cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-full bg-[#fff3e4] border border-[#ffd8ad] px-2.5 py-0.5 text-[12px] font-extrabold text-[#c25e00] hover:bg-[#ffe8cc] transition cursor-pointer"
               >
                 <Clock className="h-3 w-3" />
                 {pin.ref}
@@ -416,7 +416,7 @@ export function HighlightedEssay({
     <div className="space-y-2">
       {/* Subtle essay meta bar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-[11px] font-bold text-[#527182]">
+        <div className="flex items-center gap-2 text-[12px] font-bold text-[#527182]">
           <span className="rounded-full bg-[#eef9f9] border border-[#d2ecec] px-2.5 py-0.5 text-[#0f766e]">
             {words} từ · {paragraphs.length} đoạn
           </span>
@@ -428,7 +428,7 @@ export function HighlightedEssay({
         </div>
 
         {onQuoteSelect && !selectedSnippet && (
-          <span className="text-[11px] text-[#6b8796]">
+          <span className="text-[12px] text-[#6b8796]">
             Bôi đen bất kỳ câu nào để trích nhận xét nhanh
           </span>
         )}
@@ -448,7 +448,7 @@ export function HighlightedEssay({
               setSelectedSnippet("");
               window.getSelection()?.removeAllRanges();
             }}
-            className="btn-tangerine shrink-0 rounded-full px-3 py-1 text-[11px] font-extrabold cursor-pointer"
+            className="btn-tangerine shrink-0 rounded-full px-3 py-1 text-[12px] font-extrabold cursor-pointer"
           >
             Trích vào Chỗ cần sửa
           </button>
@@ -477,7 +477,7 @@ export function HighlightedEssay({
               }`}
             >
               <div className="flex items-start gap-2.5">
-                <span className="mt-1 shrink-0 select-none rounded-md bg-[#eef9f9] px-1.5 py-0.5 text-[10px] font-extrabold text-[#5c7b8c]">
+                <span className="mt-1 shrink-0 select-none rounded-md bg-[#eef9f9] px-1.5 py-0.5 text-[12px] font-extrabold text-[#5c7b8c]">
                   P{idx + 1}
                 </span>
                 <p className="flex-1">
@@ -485,7 +485,7 @@ export function HighlightedEssay({
                 </p>
               </div>
               {isModified && (
-                <span className="mt-1.5 ml-8 inline-block rounded-full bg-teal-100 px-2 py-0.5 text-[10px] font-extrabold text-teal-800">
+                <span className="mt-1.5 ml-8 inline-block rounded-full bg-teal-100 px-2 py-0.5 text-[12px] font-extrabold text-teal-800">
                   Đoạn đã chỉnh sửa so với V1
                 </span>
               )}

@@ -186,9 +186,25 @@ export function StudentHomeView() {
       .sort((a, b) => {
         if (a.key === "other") return 1;
         if (b.key === "other") return -1;
-        return a.key - b.key;
+        // Newest week first: this week's work is what students open the app for.
+        return b.key - a.key;
       });
   }, [filteredItems]);
+
+  // Everything still waiting on the student: revisions first, then nearest deadline.
+  const todoItems = useMemo(() => {
+    const all = data?.allItems ?? [];
+    return all
+      .filter(
+        (item) =>
+          item.status === "revision_requested" || item.status === "not_submitted"
+      )
+      .sort(
+        (a, b) =>
+          getStatusPriority(a.status) - getStatusPriority(b.status) ||
+          (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999")
+      );
+  }, [data]);
 
   const visibleWeeks = useMemo(() => {
     if (selectedWeek === "all") return groupedByWeek;
@@ -220,15 +236,15 @@ export function StudentHomeView() {
   return (
     <div className="space-y-6 max-w-4xl mx-auto">
       {/* Dedicated Assignments Hero with Quick Links to Feedback & Streak */}
-      <div className="hero-aqua-gradient rounded-3xl p-5 sm:p-7 text-white shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="hero-aqua-gradient rounded-3xl p-4 sm:p-7 text-white shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
         <div>
           <p className="text-xs font-extrabold uppercase tracking-wider text-white/90">
             Chào {data.student.name}
           </p>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight mt-1">
+          <h1 className="text-xl sm:text-3xl font-extrabold tracking-tight mt-1">
             Bài tập theo tuần của bạn
           </h1>
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="mt-2.5 sm:mt-3 flex flex-wrap gap-2">
             {data.classes.map((c) => (
               <span
                 key={c.id}
@@ -242,43 +258,141 @@ export function StudentHomeView() {
         </div>
 
         {/* Playful Mini Streak & Feedback Shortcuts */}
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
           {streak && (
             <Link
               href="/student/streak"
-              className="group inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-[#ff9f1c] to-[#ff6b35] px-4 py-2.5 text-white shadow-md hover:-translate-y-0.5 transition"
+              className="group inline-flex min-h-12 items-center gap-2 rounded-2xl bg-gradient-to-r from-[#ff9f1c] to-[#ff6b35] px-3 sm:px-4 py-2 sm:py-2.5 text-white shadow-md hover:-translate-y-0.5 transition"
             >
-              <Flame className="h-5 w-5 fill-[#fff3b0] text-[#fff3b0] animate-bounce" />
-              <div className="leading-tight">
+              <Flame className="h-5 w-5 shrink-0 fill-[#fff3b0] text-[#fff3b0] animate-flame-wiggle" />
+              <div className="leading-tight min-w-0">
                 <p className="text-xs font-extrabold">
                   Chuỗi {streak.currentStreak} ngày
                 </p>
-                <p className="text-[10px] font-bold text-white/90">
+                <p className="text-[12px] font-bold text-white/90">
                   {streak.nextMilestoneDays
                     ? `Còn ${streak.daysToNextMilestone} ngày → ${streak.nextMilestoneDays}d`
                     : "Huyền thoại 30 ngày!"}
                 </p>
               </div>
-              <Trophy className="h-4 w-4 text-[#fff3b0] ml-0.5" />
+              <Trophy className="hidden sm:block h-4 w-4 text-[#fff3b0] ml-0.5" />
             </Link>
           )}
 
           <Link
             href="/student/feedback"
-            className="inline-flex items-center gap-2 rounded-2xl bg-white/95 px-4 py-2.5 text-xs font-extrabold text-[#10243f] shadow-md hover:bg-white hover:-translate-y-0.5 transition"
+            className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-white/95 px-3 sm:px-4 py-2 sm:py-2.5 text-xs font-extrabold text-[#10243f] shadow-md hover:bg-white hover:-translate-y-0.5 transition ${
+              streak ? "" : "col-span-2"
+            }`}
           >
-            <MessageSquareHeart className="h-4 w-4 text-[#2eb872]" />
-            Xem Feedback ({data.sentFeedbackCount})
-            <ArrowRight className="h-3.5 w-3.5" />
+            <MessageSquareHeart className="h-4 w-4 shrink-0 text-[#2eb872]" />
+            <span className="whitespace-nowrap">
+              <span className="hidden sm:inline">Xem </span>Feedback ({data.sentFeedbackCount})
+            </span>
+            <ArrowRight className="h-3.5 w-3.5 shrink-0" />
           </Link>
         </div>
       </div>
 
+      {/* What to do right now: the reason most students open the app */}
+      <section
+        aria-labelledby="student-todo-heading"
+        className="card-soft bg-white p-4 sm:p-5"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <h2
+            id="student-todo-heading"
+            className="text-base sm:text-lg font-extrabold text-[#163242]"
+          >
+            Việc cần làm ngay
+            {todoItems.length > 0 && (
+              <span className="ml-2 rounded-full bg-amber-100 px-2.5 py-0.5 align-middle text-xs font-extrabold text-amber-900">
+                {todoItems.length}
+              </span>
+            )}
+          </h2>
+          {todoItems.length > 3 && (
+            <button
+              type="button"
+              onClick={() => {
+                setStatusFilter("action");
+                setSelectedWeek("all");
+                requestAnimationFrame(() =>
+                  document
+                    .getElementById("student-assignment-list")
+                    ?.scrollIntoView({ behavior: "smooth", block: "start" })
+                );
+              }}
+              className="text-sm font-bold text-[#256fe5] hover:underline cursor-pointer"
+            >
+              Xem cả {todoItems.length} bài
+            </button>
+          )}
+        </div>
+
+        {todoItems.length === 0 ? (
+          <p className="mt-2 flex items-center gap-2 text-sm font-semibold text-emerald-800">
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-[#2eb872]" />
+            Em đã nộp hết bài rồi. Thầy cô chấm xong sẽ có feedback ở đây.
+          </p>
+        ) : (
+          <ul className="mt-3 space-y-2.5">
+            {todoItems.slice(0, 3).map((item) => {
+              const isRevision = item.status === "revision_requested";
+              return (
+                <li key={`todo-${item.student_assignment_id}`}>
+                  <Link
+                    href={`/student/assignments/${item.student_assignment_id}`}
+                    className={`flex flex-col sm:flex-row sm:items-center gap-3 rounded-2xl border p-3.5 transition ${
+                      isRevision
+                        ? "border-amber-300 bg-amber-50/60 hover:border-amber-500"
+                        : "border-[#cfe2ff] bg-white hover:border-[#256fe5]"
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <SkillBadge
+                          skill={item.skill}
+                          partOrTask={item.part_or_task}
+                        />
+                        <AssignmentStatusBadge status={item.status} />
+                      </div>
+                      <p className="mt-1.5 text-[15px] font-extrabold text-[#163242] leading-snug">
+                        {item.title}
+                      </p>
+                      {item.due_date && (
+                        <p className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-[#527182]">
+                          <Calendar className="h-3.5 w-3.5" />
+                          Hạn: {item.due_date}
+                        </p>
+                      )}
+                    </div>
+                    <span
+                      className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-5 text-sm font-extrabold ${
+                        isRevision
+                          ? "bg-amber-700 text-white"
+                          : "btn-tangerine"
+                      }`}
+                    >
+                      {isRevision ? "Nộp bản sửa" : "Nộp bài"}
+                      <ArrowRight className="h-4 w-4" />
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
       {/* Filter + Clickable WEEK Quick-Jump Strip (mirrors Teacher Homework UX!) */}
-      <div className="card-soft px-4 py-3.5 space-y-3 bg-white">
+      <div
+        id="student-assignment-list"
+        className="card-soft px-4 py-3.5 space-y-3 bg-white scroll-mt-24"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#527182] mr-1">
+          <div className="-mx-1 flex w-full items-center gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] sm:mx-0 sm:w-auto sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
+            <span className="hidden sm:inline-flex items-center gap-1 text-xs font-extrabold text-[#527182] mr-1">
               <Filter className="h-3.5 w-3.5" /> Trạng thái:
             </span>
             {(
@@ -298,7 +412,7 @@ export function StudentHomeView() {
                   setStatusFilter(tab.id);
                   setSelectedWeek("all");
                 }}
-                className={`rounded-full px-3.5 py-1 text-xs font-extrabold transition cursor-pointer ${
+                className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-2.5 sm:py-1 text-xs font-extrabold transition cursor-pointer ${
                   statusFilter === tab.id
                     ? "bg-[#10243f] text-white shadow-xs"
                     : "bg-[#f3f8ff] text-[#4b6584] border border-[#dce8f8] hover:border-[#256fe5]"
@@ -312,14 +426,14 @@ export function StudentHomeView() {
 
         {/* Clickable WEEK Pills */}
         {groupedByWeek.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-[#e5eefb]">
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#5c7494] mr-1">
+          <div className="-mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pt-2.5 pb-0.5 border-t border-[#e5eefb] [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
+            <span className="hidden sm:inline text-[12px] font-extrabold uppercase tracking-wider text-[#5c7494] mr-1">
               Chuyển nhanh tuần:
             </span>
             <button
               type="button"
               onClick={() => jumpToWeek("all")}
-              className={`rounded-full px-3 py-1 text-xs font-extrabold transition cursor-pointer ${
+              className={`shrink-0 whitespace-nowrap rounded-full px-3 py-2.5 sm:py-1 text-xs font-extrabold transition cursor-pointer ${
                 selectedWeek === "all"
                   ? "bg-[#10243f] text-white shadow-xs"
                   : "bg-[#f3f8ff] text-[#4b6584] border border-[#dce8f8] hover:border-[#256fe5]"
@@ -335,7 +449,7 @@ export function StudentHomeView() {
                   key={`stu-jump-${String(week.key)}`}
                   type="button"
                   onClick={() => jumpToWeek(active ? "all" : week.key)}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold transition cursor-pointer ${
+                  className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full px-3 py-2.5 sm:py-1 text-xs font-extrabold transition cursor-pointer ${
                     active
                       ? "bg-[#256fe5] text-white shadow-xs"
                       : "bg-white text-[#10243f] border border-[#dce8f8] hover:border-[#256fe5] hover:bg-[#f4f9ff]"
@@ -343,7 +457,7 @@ export function StudentHomeView() {
                 >
                   <span>{week.label}</span>
                   <span
-                    className={`text-[10px] font-bold ${
+                    className={`text-[12px] font-bold ${
                       active ? "text-white/90" : "text-[#5c7494]"
                     }`}
                   >
@@ -351,7 +465,7 @@ export function StudentHomeView() {
                   </span>
                   {week.actionCount > 0 && (
                     <span
-                      className={`rounded-full px-1.5 py-0.2 text-[10px] font-extrabold ${
+                      className={`rounded-full px-1.5 py-0.2 text-[12px] font-extrabold ${
                         active
                           ? "bg-white/25 text-white"
                           : "bg-amber-50 text-amber-800 border border-amber-200"
@@ -424,7 +538,7 @@ export function StudentHomeView() {
                     <span className="text-xs font-bold text-[#527182]">
                       {week.items.length} bài tập
                     </span>
-                    <span className="hidden sm:inline text-[11px] font-semibold text-[#256fe5] opacity-85 group-hover:opacity-100">
+                    <span className="hidden sm:inline text-[12px] font-semibold text-[#256fe5] opacity-85 group-hover:opacity-100">
                       {isFocused
                         ? "Đang xem riêng tuần này · Bấm để xem tất cả"
                         : "Bấm để chuyển tới bài tập tuần này"}
@@ -467,12 +581,12 @@ export function StudentHomeView() {
                               partOrTask={item.part_or_task}
                             />
                             {item.lesson_order_index !== null && (
-                              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-600">
+                              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[12px] font-bold text-slate-600">
                                 LESSON {item.lesson_order_index}
                               </span>
                             )}
                             {item.version_count > 1 && (
-                              <span className="rounded-full bg-[#eef5ff] px-2 py-0.5 text-[10px] font-extrabold text-[#256fe5]">
+                              <span className="rounded-full bg-[#eef5ff] px-2 py-0.5 text-[12px] font-extrabold text-[#256fe5]">
                                 Phiên bản V{item.version_count}
                               </span>
                             )}
@@ -515,9 +629,9 @@ export function StudentHomeView() {
 
                         <div className="mt-3 flex items-center justify-end">
                           <span
-                            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-extrabold ${
+                            className={`inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-extrabold ${
                               isRevision
-                                ? "bg-amber-500 text-white"
+                                ? "bg-amber-700 text-white"
                                 : isTodo
                                 ? "btn-tangerine"
                                 : "bg-[#eef5ff] text-[#256fe5]"
@@ -567,7 +681,7 @@ export function StudentHomeView() {
             value={inviteCode}
             onChange={(e) => setInviteCode(e.target.value)}
             placeholder="Nhập mã lớp (VD: DAT-70T24)"
-            className="pill-input flex-1 px-3.5 py-2 text-xs uppercase font-bold"
+            className="pill-input flex-1 px-3.5 py-2.5 sm:py-2 text-sm uppercase font-bold"
           />
           <button
             type="submit"

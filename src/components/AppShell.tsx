@@ -60,7 +60,7 @@ export function AppShell({
                 <span className="block text-base font-extrabold tracking-tight text-[#10243f]">
                   DAT&apos;S ENGLISH CLASS
                 </span>
-                <span className="block text-[11px] font-medium text-[#5c7494]">
+                <span className="block text-[12px] font-medium text-[#5c7494]">
                   {isTeacher
                     ? "Dashboard giáo viên IELTS"
                     : "Góc học tập IELTS"}
@@ -179,7 +179,7 @@ export function AppShell({
               </span>
               <div className="hidden md:block leading-tight">
                 <p className="text-xs font-bold text-[#10243f]">{user.name}</p>
-                <p className="text-[11px] text-[#5c7494]">
+                <p className="text-[12px] text-[#5c7494]">
                   {isTeacher ? "Giáo viên" : "Học sinh"}
                 </p>
               </div>
@@ -202,7 +202,7 @@ export function AppShell({
           <div className="flex sm:hidden border-t border-[#e5eefb] px-4 py-2 gap-1.5 bg-[#f8fbff]">
             <Link
               href="/teacher/classes"
-              className={`flex-1 text-center rounded-full py-1.5 text-[11px] font-bold ${
+              className={`flex-1 text-center rounded-full py-1.5 text-[12px] font-bold ${
                 pathname.startsWith("/teacher/classes")
                   ? "bg-[#256fe5] text-white"
                   : "bg-white text-[#4b6584] border border-[#dce8f8]"
@@ -212,7 +212,7 @@ export function AppShell({
             </Link>
             <Link
               href="/teacher/homework"
-              className={`flex-1 text-center rounded-full py-1.5 text-[11px] font-bold ${
+              className={`flex-1 text-center rounded-full py-1.5 text-[12px] font-bold ${
                 pathname.startsWith("/teacher/homework")
                   ? "bg-[#2eb872] text-white"
                   : "bg-white text-[#4b6584] border border-[#dce8f8]"
@@ -222,7 +222,7 @@ export function AppShell({
             </Link>
             <Link
               href="/teacher/curriculums"
-              className={`flex-1 text-center rounded-full py-1.5 text-[11px] font-bold ${
+              className={`flex-1 text-center rounded-full py-1.5 text-[12px] font-bold ${
                 pathname.startsWith("/teacher/curriculums")
                   ? "bg-[#10243f] text-white"
                   : "bg-white text-[#4b6584] border border-[#dce8f8]"
@@ -232,7 +232,7 @@ export function AppShell({
             </Link>
             <Link
               href="/teacher/leaderboard"
-              className={`flex-1 text-center rounded-full py-1.5 text-[11px] font-bold ${
+              className={`flex-1 text-center rounded-full py-1.5 text-[12px] font-bold ${
                 pathname.startsWith("/teacher/leaderboard")
                   ? "bg-[#ff6b35] text-white"
                   : "bg-white text-[#4b6584] border border-[#dce8f8]"

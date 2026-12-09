@@ -186,7 +186,7 @@ export function PromoShowcaseSection({
               >
                 <Heart className="h-4 w-4 fill-white text-white group-hover:scale-125 transition-transform" />
                 <span>Thả tim!</span>
-                <span className="rounded-full bg-white/25 px-2 py-0.5 text-[11px]">
+                <span className="rounded-full bg-white/25 px-2 py-0.5 text-[12px]">
                   {hearts}
                 </span>
               </button>
@@ -237,7 +237,7 @@ export function PromoShowcaseSection({
                     <p className="text-xs sm:text-[13px] font-extrabold text-[#10243f] leading-snug">
                       {item.title}
                     </p>
-                    <p className="text-[11px] font-medium text-[#5c7494] mt-1 leading-relaxed">
+                    <p className="text-[12px] font-medium text-[#5c7494] mt-1 leading-relaxed">
                       {item.desc}
                     </p>
                   </div>

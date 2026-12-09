@@ -12,6 +12,7 @@ import {
   Target,
 } from "lucide-react";
 import { AssignmentStatusBadge, SkillBadge } from "./StatusBadge";
+import { DangerZone } from "./DangerZone";
 import type { FeedbackAnchor } from "@/lib/types";
 
 interface ProfileHistoryItem {
@@ -319,7 +320,7 @@ export function StudentProfileView({
                           >
                             <div className="flex items-center gap-2">
                               <span
-                                className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                                className={`rounded-full px-2 py-0.5 text-[12px] font-extrabold ${
                                   fb.status === "sent"
                                     ? "bg-emerald-100 text-emerald-800"
                                     : "bg-slate-200 text-slate-700"
@@ -328,7 +329,7 @@ export function StudentProfileView({
                                 {fb.status === "sent" ? "Đã gửi" : "Nháp (chỉ GV thấy)"}
                               </span>
                               {fb.recheck_outcome && (
-                                <span className="rounded-full bg-cyan-100 px-2 py-0.5 text-[10px] font-extrabold text-teal-800">
+                                <span className="rounded-full bg-cyan-100 px-2 py-0.5 text-[12px] font-extrabold text-teal-800">
                                   {fb.recheck_outcome === "improved"
                                     ? "Đã cải thiện"
                                     : "Cần luyện tiếp"}
@@ -350,7 +351,7 @@ export function StudentProfileView({
                                 {fb.anchors.map((a, i) => (
                                   <span
                                     key={i}
-                                    className="inline-flex items-center gap-1 rounded-lg bg-white border border-[#cde6e8] px-2 py-0.5 text-[11px] font-semibold"
+                                    className="inline-flex items-center gap-1 rounded-lg bg-white border border-[#cde6e8] px-2 py-0.5 text-[12px] font-semibold"
                                   >
                                     {a.type === "timestamp" ? (
                                       <Clock className="h-3 w-3 text-[#ff9f38]" />
@@ -378,6 +379,28 @@ export function StudentProfileView({
           })
         )}
       </div>
+
+      <DangerZone
+        title="Xóa học sinh khỏi lớp"
+        description="Bài nộp, feedback và file của em trong lớp này sẽ bị xóa. Nếu em không học lớp nào khác, tài khoản cũng bị xóa."
+        buttonLabel="Xóa khỏi lớp"
+        onConfirm={async () => {
+          if (
+            !window.confirm(
+              "Xóa học sinh này khỏi lớp? Bài nộp, feedback và file của em trong lớp này sẽ bị xóa. Nếu em không học lớp nào khác, tài khoản cũng bị xóa."
+            )
+          )
+            return null;
+          const res = await fetch(`/api/classes/${classId}/students/${studentId}`, {
+            method: "DELETE",
+          });
+          if (res.ok) {
+            window.location.href = `/teacher/classes/${classId}`;
+            return null;
+          }
+          return "Không xóa được học sinh. Thử lại sau.";
+        }}
+      />
     </div>
   );
 }
@@ -413,25 +436,6 @@ function ResetPasswordButton({
         className="rounded-full bg-white/20 border border-white/40 px-4 py-2 text-xs font-bold text-white hover:bg-white/30 transition cursor-pointer"
       >
         {busy ? "Đang đặt lại..." : "Đặt lại mật khẩu"}
-      </button>
-      <button
-        type="button"
-        onClick={async () => {
-          if (
-            !window.confirm(
-              "Xóa học sinh này khỏi lớp? Bài nộp, feedback và file của em trong lớp này sẽ bị xóa. Nếu em không học lớp nào khác, tài khoản cũng bị xóa."
-            )
-          )
-            return;
-          const res = await fetch(`/api/classes/${classId}/students/${studentId}`, {
-            method: "DELETE",
-          });
-          if (res.ok) window.location.href = `/teacher/classes/${classId}`;
-          else window.alert("Không xóa được học sinh.");
-        }}
-        className="rounded-full bg-white/10 border border-white/30 px-4 py-1.5 text-[11px] font-bold text-white/90 hover:bg-red-500/80 transition cursor-pointer"
-      >
-        Xóa khỏi lớp
       </button>
       {result && (
         <p className="rounded-xl bg-white/95 px-3 py-1.5 text-xs font-bold text-[#163242] select-all">

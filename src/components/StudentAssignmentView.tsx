@@ -275,7 +275,7 @@ export function StudentAssignmentView({
                 DOC
               </span>
               <div className="min-w-0">
-                <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#1a73e8]">
+                <p className="text-[12px] font-extrabold uppercase tracking-wider text-[#1a73e8]">
                   {detail.make_copy_per_student
                     ? "Bản sao Google Docs riêng của em"
                     : "Tài liệu Google Docs từ giáo viên"}
@@ -312,7 +312,7 @@ export function StudentAssignmentView({
                 <Target className="h-5 w-5" />
               </span>
               <div className="space-y-0.5">
-                <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#c25e00]">
+                <p className="text-[12px] font-extrabold uppercase tracking-wider text-[#c25e00]">
                   Việc em cần sửa lần này
                 </p>
                 <p className="text-sm font-extrabold text-[#163242] leading-snug">
@@ -386,7 +386,7 @@ export function StudentAssignmentView({
                           onClick={() =>
                             a.type === "timestamp" ? seekAudio(a.ref) : undefined
                           }
-                          className="inline-flex items-center gap-1 rounded-full bg-white border border-orange-200 px-3 py-1 text-[11px] font-extrabold text-[#163242] hover:border-[#ff9f38] transition cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-full bg-white border border-orange-200 px-3 py-1 text-[12px] font-extrabold text-[#163242] hover:border-[#ff9f38] transition cursor-pointer"
                         >
                           {a.type === "timestamp" ? (
                             <>
@@ -422,11 +422,11 @@ export function StudentAssignmentView({
               {fb.feedback_file_id && (
                 <div className="rounded-2xl border-2 border-[#b8d8ff] bg-[#f4f9ff] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#1a73e8] text-white font-extrabold text-[11px]">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#1a73e8] text-white font-extrabold text-[12px]">
                       DOCX
                     </span>
                     <div className="min-w-0">
-                      <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#1a73e8]">
+                      <p className="text-[12px] font-extrabold uppercase tracking-wider text-[#1a73e8]">
                         File sửa bài chi tiết từ giáo viên
                       </p>
                       <p className="truncate text-xs font-extrabold text-[#163242]">
