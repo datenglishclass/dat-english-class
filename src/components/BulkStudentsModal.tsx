@@ -18,13 +18,18 @@ const EMAIL_RE = /[^\s,;<>"']+@[^\s,;<>"']+\.[^\s,;<>"']+/;
  * Accepts lines copied from Excel/Google Sheets (tab-separated) or typed as
  * "Name, email" / "Name email". Columns may be in any order; a header row is ignored.
  */
-export function parseStudentList(text: string): Row[] {
+export function parseStudentList(text: string): { rows: Row[]; skipped: string[] } {
   const rows: Row[] = [];
+  const skipped: string[] = [];
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
     if (!line) continue;
     const match = line.match(EMAIL_RE);
-    if (!match) continue; // header row or a line without email
+    if (!match) {
+      // A header row ("Họ tên / Email") is expected; anything else is reported.
+      if (!/e-?mail/i.test(line)) skipped.push(line.replace(/	+/g, " · "));
+      continue;
+    }
     const email = match[0].toLowerCase();
     const cells = line.split(/	|,|;/).map((c) => c.trim());
     const at = cells.findIndex((c) => c.includes(match[0]));
@@ -43,7 +48,7 @@ export function parseStudentList(text: string): Row[] {
     const name = nameParts.join(" ").replace(/\s+/g, " ").trim();
     rows.push({ name, email, targetBand: band });
   }
-  return rows;
+  return { rows, skipped };
 }
 
 const STATUS_LABEL: Record<Result["status"], string> = {
@@ -72,7 +77,7 @@ export function BulkStudentsModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [results, setResults] = useState<Result[] | null>(null);
-  const rows = useMemo(() => parseStudentList(text), [text]);
+  const { rows, skipped } = useMemo(() => parseStudentList(text), [text]);
 
   async function submit() {
     setBusy(true);
@@ -177,6 +182,16 @@ code{font-size:15px;font-weight:700}</style><h1>DAT'S ENGLISH CLASS · ${escapeH
                       </span>
                       <span className="text-[#5c7b8c]">{r.email}</span>
                     </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {skipped.length > 0 && (
+              <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800">
+                <p className="font-bold">Bỏ qua {skipped.length} dòng không có email hợp lệ:</p>
+                <ul className="mt-1 list-disc pl-4">
+                  {skipped.slice(0, 10).map((l, i) => (
+                    <li key={i}>{l}</li>
                   ))}
                 </ul>
               </div>
