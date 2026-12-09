@@ -4,3 +4,14 @@ data/
 storage/
 .env.local
 *.log
+data-test/
+.env*.local
+.vercel
+
+.vercel
+.env*
+
+# keep the template
+!.env.example
+# local test data / build info
+tsconfig.tsbuildinfo

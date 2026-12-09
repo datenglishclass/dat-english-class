@@ -75,7 +75,7 @@ async function getTeacherNotifications(
      JOIN assignments a ON a.id = sa.assignment_id
      JOIN classes c ON c.id = sa.class_id
      JOIN users u ON u.id = sa.student_id
-     WHERE c.teacher_id = ? AND sa.status = 'pending_recheck'
+     WHERE EXISTS (SELECT 1 FROM users tu WHERE tu.id = ? AND tu.role = 'teacher' AND tu.disabled = 0) AND sa.status = 'pending_recheck'
      ORDER BY sa.updated_at DESC
      LIMIT 5`,
     [user.id]
@@ -113,7 +113,7 @@ async function getTeacherNotifications(
      JOIN assignments a ON a.id = sa.assignment_id
      JOIN classes c ON c.id = sa.class_id
      JOIN users u ON u.id = sa.student_id
-     WHERE c.teacher_id = ? AND sa.status = 'pending_feedback'
+     WHERE EXISTS (SELECT 1 FROM users tu WHERE tu.id = ? AND tu.role = 'teacher' AND tu.disabled = 0) AND sa.status = 'pending_feedback'
      ORDER BY sa.updated_at DESC
      LIMIT 10`,
     [user.id]
@@ -152,7 +152,7 @@ async function getTeacherNotifications(
             cl.review_needed_note, cl.review_needs_scheduling, c.name AS class_name
      FROM class_lessons cl
      JOIN classes c ON c.id = cl.class_id
-     WHERE c.teacher_id = ?
+     WHERE EXISTS (SELECT 1 FROM users tu WHERE tu.id = ? AND tu.role = 'teacher' AND tu.disabled = 0)
        AND (cl.status = 'partially_taught'
             OR cl.review_needs_scheduling = 1
             OR TRIM(cl.review_needed_note) != '')
@@ -190,7 +190,7 @@ async function getTeacherNotifications(
      JOIN assignments a ON a.id = sa.assignment_id
      JOIN classes c ON c.id = sa.class_id
      JOIN users u ON u.id = sa.student_id
-     WHERE c.teacher_id = ? AND sa.status = 'not_submitted'
+     WHERE EXISTS (SELECT 1 FROM users tu WHERE tu.id = ? AND tu.role = 'teacher' AND tu.disabled = 0) AND sa.status = 'not_submitted'
      ORDER BY a.due_date ASC
      LIMIT 10`,
     [user.id]
@@ -244,7 +244,7 @@ async function getTeacherNotifications(
               (SELECT COUNT(*) FROM class_lessons cl WHERE cl.class_id = c.id AND cl.status = 'taught') AS taught_count,
               (SELECT COUNT(*) FROM class_lessons cl WHERE cl.class_id = c.id) AS total_lessons
        FROM classes c
-       WHERE c.teacher_id = ?
+       WHERE EXISTS (SELECT 1 FROM users tu WHERE tu.id = ? AND tu.role = 'teacher' AND tu.disabled = 0)
        ORDER BY c.created_at DESC
        LIMIT 4`,
       [user.id]

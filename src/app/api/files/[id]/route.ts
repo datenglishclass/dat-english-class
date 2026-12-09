@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { ensureBootstrapped } from "@/lib/bootstrap";
 import { assertTeacherOwnsClass, getCurrentUser } from "@/lib/auth";
 import { queryOne } from "@/lib/db";
-import { readPrivateFile } from "@/lib/storage";
+import { createSignedDownloadUrl, readPrivateFile } from "@/lib/storage";
 
 export async function GET(
   req: Request,
@@ -43,6 +43,21 @@ export async function GET(
       { error: "Bạn không có quyền truy cập file ghi âm này." },
       { status: 403 }
     );
+  }
+
+  // On Supabase, hand out a 1-hour signed URL instead of piping bytes through
+  // the function (Vercel caps responses at 4.5MB). Storage handles Range.
+  const signedUrl = await createSignedDownloadUrl(
+    file.storage_key,
+    new URL(req.url).searchParams.get("download") === "1"
+      ? file.original_name
+      : undefined
+  );
+  if (signedUrl) {
+    return NextResponse.redirect(signedUrl, {
+      status: 302,
+      headers: { "Cache-Control": "private, no-store" },
+    });
   }
 
   const data = await readPrivateFile(file.storage_key);

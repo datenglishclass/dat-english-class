@@ -6,11 +6,22 @@ import type { SessionUser, UserRole } from "./types";
 const SESSION_COOKIE_NAME = "dat_session";
 const SESSION_TTL_DAYS = 14;
 
-function getSessionSecret(): string {
-  return (
-    process.env.SESSION_SECRET ||
-    "dat-english-class-fallback-dev-secret-change-in-env"
-  );
+export function getSessionSecret(): string {
+  const secret = process.env.SESSION_SECRET;
+  if (secret && secret.trim()) return secret;
+  if (process.env.NODE_ENV === "production" && process.env.VERCEL) {
+    throw new Error("SESSION_SECRET chưa được đặt trên Vercel.");
+  }
+  return "dat-english-class-fallback-dev-secret-change-in-env";
+}
+
+/** Readable random password for accounts the teacher creates (no 0/o/1/l/i). */
+export function generatePassword(length = 10): string {
+  const alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
+  const bytes = crypto.randomBytes(length);
+  let out = "";
+  for (let i = 0; i < length; i++) out += alphabet[bytes[i] % alphabet.length];
+  return out;
 }
 
 export function hashPassword(password: string): string {
@@ -100,15 +111,16 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
     role: UserRole;
     avatar_color: string;
     expires_at: string;
+    disabled: number;
   }>(
-    `SELECT u.id, u.email, u.name, u.role, u.avatar_color, s.expires_at
+    `SELECT u.id, u.email, u.name, u.role, u.avatar_color, s.expires_at, u.disabled
      FROM sessions s
      JOIN users u ON u.id = s.user_id
      WHERE s.token = ?`,
     [rawToken]
   );
 
-  if (!row) return null;
+  if (!row || Number(row.disabled) === 1) return null;
   if (new Date(row.expires_at).getTime() < Date.now()) {
     await execute("DELETE FROM sessions WHERE token = ?", [rawToken]);
     return null;
@@ -128,7 +140,7 @@ export async function assertTeacherOwnsClass(
   classId: string
 ): Promise<boolean> {
   const row = await queryOne(
-    "SELECT id FROM classes WHERE id = ? AND teacher_id = ?",
+    "SELECT id FROM classes WHERE id = ? AND EXISTS (SELECT 1 FROM users tu WHERE tu.id = ? AND tu.role = 'teacher' AND tu.disabled = 0)",
     [classId, teacherId]
   );
   return Boolean(row);
@@ -175,7 +187,14 @@ export async function getAuthorizedStudentAssignment(
   );
 
   if (!row) return null;
-  if (user.role === "teacher" && row.teacher_id === user.id) return row;
+  if (user.role === "teacher") return row;
   if (user.role === "student" && row.student_id === user.id) return row;
   return null;
+}
+
+/** The main teacher (created from TEACHER_EMAIL) manages co-teacher accounts. */
+export const MAIN_TEACHER_ID = "teacher-dat";
+
+export function isMainTeacher(user: { id: string; role: string } | null): boolean {
+  return Boolean(user && user.role === "teacher" && user.id === MAIN_TEACHER_ID);
 }

@@ -172,7 +172,7 @@ export function PromoShowcaseSection({
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src="/images/dat-promo.jpg"
-                    alt="Thầy Đạt — English Teacher IELTS 8.0 · DAT's English Class"
+                    alt="Thầy Đạt — English Teacher IELTS 8.0 · DAT'S ENGLISH CLASS"
                     className="w-full h-auto block object-cover"
                   />
                 </div>

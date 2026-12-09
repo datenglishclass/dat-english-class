@@ -15,7 +15,7 @@ const lora = Lora({
 });
 
 export const metadata: Metadata = {
-  title: "DAT's English Class · Học IELTS nhẹ nhàng, tiến bộ mỗi ngày",
+  title: "DAT'S ENGLISH CLASS · Học IELTS nhẹ nhàng, tiến bộ mỗi ngày",
   description:
     "Nền tảng dành cho giáo viên và học sinh IELTS: theo dõi lớp học, curriculum theo tuần, homework và chu trình feedback Speaking & Writing rõ ràng.",
   icons: {

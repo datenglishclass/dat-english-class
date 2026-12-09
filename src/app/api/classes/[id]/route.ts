@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { ensureBootstrapped } from "@/lib/bootstrap";
 import { assertTeacherOwnsClass, getCurrentUser } from "@/lib/auth";
-import { queryAll, queryOne } from "@/lib/db";
+import { execute, queryAll, queryOne } from "@/lib/db";
+import { deletePrivateFiles } from "@/lib/storage";
 
 export async function GET(
   _req: Request,
@@ -119,4 +120,28 @@ export async function GET(
     assignments,
     trackingRows,
   });
+}
+
+/** Teacher deletes a whole class: lessons, homework, submissions, feedback and files. */
+export async function DELETE(
+  _req: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  await ensureBootstrapped();
+  const user = await getCurrentUser();
+  const { id: classId } = await context.params;
+  if (
+    !user ||
+    user.role !== "teacher" ||
+    !(await assertTeacherOwnsClass(user.id, classId))
+  ) {
+    return NextResponse.json({ error: "Bạn không có quyền xóa lớp này." }, { status: 403 });
+  }
+  const files = await queryAll<{ storage_key: string }>(
+    "SELECT storage_key FROM private_files WHERE class_id = ?",
+    [classId]
+  );
+  await execute("DELETE FROM classes WHERE id = ?", [classId]);
+  await deletePrivateFiles(files.map((f) => f.storage_key)).catch(() => {});
+  return NextResponse.json({ ok: true, deletedFiles: files.length });
 }

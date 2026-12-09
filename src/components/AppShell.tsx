@@ -19,7 +19,7 @@ export function BrandMascot({ size = 36 }: { size?: number }) {
     /* eslint-disable-next-line @next/next/no-img-element */
     <img
       src="/images/dat-logo.png"
-      alt="DAT's English Class"
+      alt="DAT'S ENGLISH CLASS"
       style={{ height: size, width: "auto" }}
       className="object-contain select-none shrink-0"
     />
@@ -56,9 +56,9 @@ export function AppShell({
               <span className="flex h-10 items-center justify-center rounded-xl bg-white px-2.5 py-1.5 border border-[#e1ecfb] shadow-xs group-hover:scale-105 transition">
                 <BrandMascot size={26} />
               </span>
-              <div className="leading-tight">
+              <div className="leading-tight whitespace-nowrap sm:hidden lg:block">
                 <span className="block text-base font-extrabold tracking-tight text-[#10243f]">
-                  DAT&apos;s English Class
+                  DAT&apos;S ENGLISH CLASS
                 </span>
                 <span className="block text-[11px] font-medium text-[#5c7494]">
                   {isTeacher
@@ -166,7 +166,11 @@ export function AppShell({
               Trang chủ
             </Link>
 
-            <div className="flex items-center gap-2 rounded-full bg-[#f3f8ff] px-3 py-1.5 border border-[#dce8f8]">
+            <Link
+              href="/account"
+              title="Tài khoản · đổi mật khẩu"
+              className="flex items-center gap-2 rounded-full bg-[#f3f8ff] px-3 py-1.5 border border-[#dce8f8] hover:border-[#256fe5] transition"
+            >
               <span
                 className="flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold text-white"
                 style={{ backgroundColor: user.avatarColor || "#256FE5" }}
@@ -179,7 +183,7 @@ export function AppShell({
                   {isTeacher ? "Giáo viên" : "Học sinh"}
                 </p>
               </div>
-            </div>
+            </Link>
 
             <button
               type="button"

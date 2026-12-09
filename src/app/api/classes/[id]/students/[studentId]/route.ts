@@ -5,7 +5,8 @@ import {
   assertTeacherOwnsClass,
   getCurrentUser,
 } from "@/lib/auth";
-import { queryAll, queryOne } from "@/lib/db";
+import { execute, queryAll, queryOne } from "@/lib/db";
+import { deletePrivateFiles } from "@/lib/storage";
 
 export async function GET(
   _req: Request,
@@ -151,4 +152,55 @@ export async function GET(
     speaking: buildSkillTab("speaking"),
     writing: buildSkillTab("writing"),
   });
+}
+
+/**
+ * Teacher removes a student from the class (their work in this class goes
+ * too). If the student is in no other class, the account is deleted as well.
+ */
+export async function DELETE(
+  _req: Request,
+  context: { params: Promise<{ id: string; studentId: string }> }
+) {
+  await ensureBootstrapped();
+  const user = await getCurrentUser();
+  const { id: classId, studentId } = await context.params;
+  if (
+    !user ||
+    user.role !== "teacher" ||
+    !(await assertTeacherOwnsClass(user.id, classId)) ||
+    !(await assertStudentInClass(studentId, classId))
+  ) {
+    return NextResponse.json(
+      { error: "Bạn không có quyền xóa học sinh này khỏi lớp." },
+      { status: 403 }
+    );
+  }
+  const files = await queryAll<{ storage_key: string }>(
+    "SELECT storage_key FROM private_files WHERE class_id = ? AND owner_student_id = ?",
+    [classId, studentId]
+  );
+  await execute(
+    "DELETE FROM student_assignments WHERE class_id = ? AND student_id = ?",
+    [classId, studentId]
+  );
+  await execute("DELETE FROM assignments WHERE class_id = ? AND student_id = ?", [
+    classId,
+    studentId,
+  ]);
+  await execute(
+    "DELETE FROM class_enrollments WHERE class_id = ? AND student_id = ?",
+    [classId, studentId]
+  );
+  const other = await queryOne(
+    "SELECT id FROM class_enrollments WHERE student_id = ?",
+    [studentId]
+  );
+  let accountDeleted = false;
+  if (!other) {
+    await execute("DELETE FROM users WHERE id = ? AND role = 'student'", [studentId]);
+    accountDeleted = true;
+  }
+  await deletePrivateFiles(files.map((f) => f.storage_key)).catch(() => {});
+  return NextResponse.json({ ok: true, accountDeleted });
 }

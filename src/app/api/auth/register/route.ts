@@ -4,6 +4,7 @@ import { z } from "zod";
 import { ensureBootstrapped } from "@/lib/bootstrap";
 import { execute, queryAll, queryOne } from "@/lib/db";
 import { createSession, hashPassword } from "@/lib/auth";
+import { clientIp, lockedMinutes, recordAttempt } from "@/lib/rate-limit";
 
 const registerSchema = z.object({
   name: z.string().min(2).max(80),
@@ -25,6 +26,16 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
+
+    const regKey = `register-ip:${clientIp(req)}`;
+    const wait = await lockedMinutes([regKey]);
+    if (wait > 0) {
+      return NextResponse.json(
+        { error: `Đã tạo quá nhiều tài khoản từ mạng này. Vui lòng thử lại sau ${wait} phút.` },
+        { status: 429 }
+      );
+    }
+    await recordAttempt(regKey, 10);
 
     const email = parsed.data.email.trim().toLowerCase();
     const existing = await queryOne(

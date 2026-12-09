@@ -1,13 +1,17 @@
 import crypto from "node:crypto";
-import path from "node:path";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ensureBootstrapped } from "@/lib/bootstrap";
 import { getAuthorizedStudentAssignment, getCurrentUser } from "@/lib/auth";
 import { execute, queryOne } from "@/lib/db";
 import { savePrivateFile } from "@/lib/storage";
+import {
+  MAX_UPLOAD_BYTES,
+  makeStorageKey,
+  resolveUploadTicket,
+  type ResolvedUpload,
+} from "@/lib/uploads";
 
-const MAX_FEEDBACK_FILE_BYTES = 25 * 1024 * 1024; // 25MB
 
 const anchorSchema = z.object({
   type: z.enum(["timestamp", "quote"]),
@@ -58,6 +62,7 @@ export async function POST(
   const contentType = req.headers.get("content-type") || "";
   let rawPayload: unknown;
   let uploadedDocFile: File | null = null;
+  let directUpload: ResolvedUpload | null = null;
 
   if (contentType.includes("multipart/form-data")) {
     const fd = await req.formData();
@@ -72,13 +77,26 @@ export async function POST(
     }
     const fileField = fd.get("feedbackFile");
     if (fileField && fileField instanceof File && fileField.size > 0) {
-      if (fileField.size > MAX_FEEDBACK_FILE_BYTES) {
+      if (fileField.size > MAX_UPLOAD_BYTES) {
         return NextResponse.json(
           { error: "File sửa bài vượt quá giới hạn 25MB." },
           { status: 400 }
         );
       }
       uploadedDocFile = fileField;
+    }
+    const ticket = fd.get("feedbackFileTicket");
+    if (!uploadedDocFile && typeof ticket === "string" && ticket) {
+      const resolved = await resolveUploadTicket(
+        ticket,
+        studentAssignmentId,
+        user.id,
+        "feedback"
+      );
+      if ("error" in resolved) {
+        return NextResponse.json({ error: resolved.error }, { status: 400 });
+      }
+      directUpload = resolved;
     }
   } else {
     rawPayload = await req.json();
@@ -97,15 +115,20 @@ export async function POST(
   // Save uploaded Word/Doc/PDF graded file into private storage (Supabase Storage or local)
   let feedbackFileId: string | null = parsed.data.existingFeedbackFileId ?? null;
   if (uploadedDocFile) {
-    const ext = path.extname(uploadedDocFile.name || ".docx") || ".docx";
-    const safeExt = ext.replace(/[^a-zA-Z0-9.]/g, "").slice(0, 10) || ".docx";
-    const storageKey = `fb-${crypto.randomUUID()}${safeExt}`;
+    const storageKey = makeStorageKey("feedback", uploadedDocFile.name);
     const mimeType =
       uploadedDocFile.type ||
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
     const arrayBuf = await uploadedDocFile.arrayBuffer();
     await savePrivateFile(storageKey, Buffer.from(arrayBuf), mimeType);
-
+    directUpload = {
+      storageKey,
+      name: uploadedDocFile.name || `feedback${storageKey.slice(storageKey.lastIndexOf("."))}`,
+      mimeType,
+      size: uploadedDocFile.size,
+    };
+  }
+  if (directUpload) {
     feedbackFileId = `file-${crypto.randomUUID().slice(0, 8)}`;
     await execute(
       `INSERT INTO private_files (id, owner_student_id, class_id, student_assignment_id, original_name, mime_type, size_bytes, storage_key, created_at)
@@ -115,10 +138,10 @@ export async function POST(
         authRow.student_id,
         authRow.class_id,
         studentAssignmentId,
-        uploadedDocFile.name || `feedback${safeExt}`,
-        mimeType,
-        uploadedDocFile.size,
-        storageKey,
+        directUpload.name,
+        directUpload.mimeType,
+        directUpload.size,
+        directUpload.storageKey,
         now,
       ]
     );

@@ -29,7 +29,7 @@ export async function GET() {
             (SELECT COUNT(*) FROM student_assignments sa WHERE sa.class_id = c.id AND sa.status IN ('pending_feedback', 'pending_recheck')) as pending_action_count
      FROM classes c
      LEFT JOIN curriculums cur ON cur.id = c.curriculum_id
-     WHERE c.teacher_id = ?
+     WHERE EXISTS (SELECT 1 FROM users tu WHERE tu.id = ? AND tu.role = 'teacher' AND tu.disabled = 0)
      ORDER BY c.created_at DESC`,
     [user.id]
   );
@@ -92,7 +92,7 @@ export async function POST(req: Request) {
   const curriculumId = parsed.data.curriculumId || null;
   if (curriculumId) {
     const owned = await queryOne(
-      "SELECT id FROM curriculums WHERE id = ? AND teacher_id = ?",
+      "SELECT id FROM curriculums WHERE id = ? AND EXISTS (SELECT 1 FROM users tu WHERE tu.id = ? AND tu.role = 'teacher' AND tu.disabled = 0)",
       [curriculumId, user.id]
     );
     if (!owned) {

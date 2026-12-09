@@ -1,13 +1,17 @@
 import crypto from "node:crypto";
-import path from "node:path";
 import { NextResponse } from "next/server";
 import { ensureBootstrapped } from "@/lib/bootstrap";
 import { getAuthorizedStudentAssignment, getCurrentUser } from "@/lib/auth";
 import { execute, queryOne } from "@/lib/db";
 import { savePrivateFile } from "@/lib/storage";
+import {
+  MAX_UPLOAD_BYTES,
+  makeStorageKey,
+  resolveUploadTicket,
+  type ResolvedUpload,
+} from "@/lib/uploads";
 import { recordStudentStreakActivity } from "@/lib/streaks";
 
-const MAX_AUDIO_BYTES = 25 * 1024 * 1024; // 25MB
 
 export async function POST(
   req: Request,
@@ -32,6 +36,7 @@ export async function POST(
   let contentText = "";
   let externalUrl = "";
   let uploadedAudioFile: File | null = null;
+  let directUpload: ResolvedUpload | null = null;
 
   if (contentType.includes("multipart/form-data")) {
     const formData = await req.formData();
@@ -39,7 +44,7 @@ export async function POST(
     externalUrl = String(formData.get("externalUrl") ?? "").trim();
     const fileField = formData.get("audioFile");
     if (fileField && fileField instanceof File && fileField.size > 0) {
-      if (fileField.size > MAX_AUDIO_BYTES) {
+      if (fileField.size > MAX_UPLOAD_BYTES) {
         return NextResponse.json(
           { error: "File ghi âm vượt quá giới hạn 25MB." },
           { status: 400 }
@@ -47,13 +52,26 @@ export async function POST(
       }
       uploadedAudioFile = fileField;
     }
+    const ticket = formData.get("audioFileTicket");
+    if (!uploadedAudioFile && typeof ticket === "string" && ticket) {
+      const resolved = await resolveUploadTicket(
+        ticket,
+        studentAssignmentId,
+        user.id,
+        "submission"
+      );
+      if ("error" in resolved) {
+        return NextResponse.json({ error: resolved.error }, { status: 400 });
+      }
+      directUpload = resolved;
+    }
   } else {
     const body = await req.json();
     contentText = String(body.contentText ?? "").trim();
     externalUrl = String(body.externalUrl ?? "").trim();
   }
 
-  if (!contentText && !externalUrl && !uploadedAudioFile) {
+  if (!contentText && !externalUrl && !uploadedAudioFile && !directUpload) {
     return NextResponse.json(
       { error: "Vui lòng nhập nội dung bài làm, dán link hoặc tải file ghi âm." },
       { status: 400 }
@@ -64,12 +82,18 @@ export async function POST(
 
   let audioFileId: string | null = null;
   if (uploadedAudioFile) {
-    const ext = path.extname(uploadedAudioFile.name || ".webm") || ".webm";
-    const safeExt = ext.replace(/[^a-zA-Z0-9.]/g, "").slice(0, 10) || ".audio";
-    const storageKey = `${crypto.randomUUID()}${safeExt}`;
+    const storageKey = makeStorageKey("submission", uploadedAudioFile.name);
     const mimeType = uploadedAudioFile.type || "audio/mpeg";
     const arrayBuf = await uploadedAudioFile.arrayBuffer();
     await savePrivateFile(storageKey, Buffer.from(arrayBuf), mimeType);
+    directUpload = {
+      storageKey,
+      name: uploadedAudioFile.name || `recording${storageKey.slice(storageKey.lastIndexOf("."))}`,
+      mimeType,
+      size: uploadedAudioFile.size,
+    };
+  }
+  if (directUpload) {
 
     audioFileId = `file-${crypto.randomUUID().slice(0, 8)}`;
     await execute(
@@ -80,10 +104,10 @@ export async function POST(
         authRow.student_id,
         authRow.class_id,
         studentAssignmentId,
-        uploadedAudioFile.name || `recording${safeExt}`,
-        mimeType,
-        uploadedAudioFile.size,
-        storageKey,
+        directUpload.name,
+        directUpload.mimeType,
+        directUpload.size,
+        directUpload.storageKey,
         now,
       ]
     );

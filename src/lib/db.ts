@@ -89,6 +89,23 @@ async function getSqliteDb(): Promise<SqliteDb> {
   return db;
 }
 
+const APP_TABLES = [
+  "users",
+  "sessions",
+  "curriculums",
+  "curriculum_lessons",
+  "classes",
+  "class_enrollments",
+  "class_lessons",
+  "assignments",
+  "student_assignments",
+  "private_files",
+  "submission_versions",
+  "feedbacks",
+  "student_streaks",
+  "login_attempts",
+];
+
 const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY,
@@ -97,6 +114,7 @@ const SCHEMA_STATEMENTS: string[] = [
     role TEXT NOT NULL CHECK(role IN ('teacher', 'student')),
     password_hash TEXT NOT NULL,
     avatar_color TEXT NOT NULL DEFAULT '#38C6BD',
+    disabled INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
   )`,
   `CREATE TABLE IF NOT EXISTS sessions (
@@ -247,6 +265,12 @@ const SCHEMA_STATEMENTS: string[] = [
     active_dates_json TEXT NOT NULL DEFAULT '[]',
     updated_at TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS login_attempts (
+    key TEXT PRIMARY KEY,
+    fails INTEGER NOT NULL DEFAULT 0,
+    first_at TEXT NOT NULL,
+    locked_until TEXT
+  )`,
   `CREATE INDEX IF NOT EXISTS idx_classes_teacher ON classes(teacher_id)`,
   `CREATE INDEX IF NOT EXISTS idx_enrollments_student ON class_enrollments(student_id)`,
   `CREATE INDEX IF NOT EXISTS idx_class_lessons_class ON class_lessons(class_id, order_index)`,
@@ -295,6 +319,15 @@ export async function ensureDbReady(): Promise<void> {
       await pool.query(
         `ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS feedback_file_id TEXT REFERENCES private_files(id) ON DELETE SET NULL`
       );
+      await pool.query(
+        `ALTER TABLE users ADD COLUMN IF NOT EXISTS disabled INTEGER NOT NULL DEFAULT 0`
+      );
+      // Supabase exposes the public schema through its REST Data API. Turn on
+      // RLS with no policies so anon/authenticated keys can read nothing; the
+      // app connects as the table owner, which bypasses RLS.
+      for (const table of APP_TABLES) {
+        await pool.query(`ALTER TABLE ${table} ENABLE ROW LEVEL SECURITY`);
+      }
     } else {
       const db = await getSqliteDb();
       for (const stmt of SCHEMA_STATEMENTS) {
@@ -304,6 +337,7 @@ export async function ensureDbReady(): Promise<void> {
       ensureSqliteColumn(db, "assignments", "template_doc_title", "TEXT NOT NULL DEFAULT ''");
       ensureSqliteColumn(db, "assignments", "make_copy_per_student", "INTEGER NOT NULL DEFAULT 0");
       ensureSqliteColumn(db, "student_assignments", "student_doc_url", "TEXT NOT NULL DEFAULT ''");
+      ensureSqliteColumn(db, "users", "disabled", "INTEGER NOT NULL DEFAULT 0");
       ensureSqliteColumn(
         db,
         "feedbacks",

@@ -34,7 +34,7 @@ export async function GET() {
             (SELECT COUNT(*) FROM curriculum_lessons cl WHERE cl.curriculum_id = c.id) as lesson_count,
             (SELECT COUNT(*) FROM classes cls WHERE cls.curriculum_id = c.id) as class_count
      FROM curriculums c
-     WHERE c.teacher_id = ?
+     WHERE EXISTS (SELECT 1 FROM users tu WHERE tu.id = ? AND tu.role = 'teacher' AND tu.disabled = 0)
      ORDER BY c.created_at DESC`,
     [user.id]
   );

@@ -4,10 +4,12 @@ import { z } from "zod";
 import { ensureBootstrapped } from "@/lib/bootstrap";
 import {
   assertTeacherOwnsClass,
+  generatePassword,
   getCurrentUser,
   hashPassword,
 } from "@/lib/auth";
 import { execute, queryAll, queryOne } from "@/lib/db";
+import { isDemoMode } from "@/lib/mode";
 
 const addStudentSchema = z.object({
   name: z.string().min(2),
@@ -60,10 +62,13 @@ export async function POST(
   }
 
   let createdNewAccount = false;
+  let generatedPassword: string | null = null;
   if (!student) {
     const newId = `stu-${crypto.randomUUID().slice(0, 8)}`;
     const color = COLORS[Math.floor(Math.random() * COLORS.length)];
-    const pwd = parsed.data.password || "demo1234";
+    const pwd =
+      parsed.data.password || (isDemoMode() ? "demo1234" : generatePassword());
+    generatedPassword = pwd;
     await execute(
       "INSERT INTO users (id, email, name, role, password_hash, avatar_color, created_at) VALUES (?, ?, ?, 'student', ?, ?, ?)",
       [newId, email, parsed.data.name.trim(), hashPassword(pwd), color, now]
@@ -103,9 +108,7 @@ export async function POST(
     {
       student,
       createdNewAccount,
-      defaultPasswordNote: createdNewAccount
-        ? parsed.data.password || "demo1234"
-        : null,
+      defaultPasswordNote: createdNewAccount ? generatedPassword : null,
     },
     { status: 201 }
   );

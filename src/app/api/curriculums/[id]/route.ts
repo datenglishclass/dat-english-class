@@ -36,7 +36,7 @@ export async function GET(
 
   const { id } = await context.params;
   const curriculum = await queryOne(
-    "SELECT * FROM curriculums WHERE id = ? AND teacher_id = ?",
+    "SELECT * FROM curriculums WHERE id = ? AND EXISTS (SELECT 1 FROM users tu WHERE tu.id = ? AND tu.role = 'teacher' AND tu.disabled = 0)",
     [id, user.id]
   );
 
@@ -50,7 +50,7 @@ export async function GET(
   );
 
   const linkedClasses = await queryAll(
-    "SELECT id, name, target_band, schedule_label FROM classes WHERE curriculum_id = ? AND teacher_id = ?",
+    "SELECT id, name, target_band, schedule_label FROM classes WHERE curriculum_id = ? AND EXISTS (SELECT 1 FROM users tu WHERE tu.id = ? AND tu.role = 'teacher' AND tu.disabled = 0)",
     [id, user.id]
   );
 
@@ -70,7 +70,7 @@ export async function PATCH(
 
   const { id } = await context.params;
   const existing = await queryOne(
-    "SELECT id FROM curriculums WHERE id = ? AND teacher_id = ?",
+    "SELECT id FROM curriculums WHERE id = ? AND EXISTS (SELECT 1 FROM users tu WHERE tu.id = ? AND tu.role = 'teacher' AND tu.disabled = 0)",
     [id, user.id]
   );
   if (!existing) {

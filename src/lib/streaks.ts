@@ -345,7 +345,7 @@ export async function getStreakHubData(
       studentId: r.student_id,
       name: r.name,
       avatarColor: r.avatar_color || "#256FE5",
-      className: r.class_name || "DAT's English Class",
+      className: r.class_name || "DAT'S ENGLISH CLASS",
       currentStreak: r.current_streak,
       longestStreak: r.longest_streak,
       totalActiveDays: r.total_active_days,

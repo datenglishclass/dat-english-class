@@ -5,6 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, KeyRound, Sparkles, UserPlus } from "lucide-react";
 import { BrandMascot } from "@/components/AppShell";
+import { isDemoMode } from "@/lib/mode";
+
+const DEMO = isDemoMode();
 
 const DEMO_ACCOUNTS = [
   {
@@ -40,10 +43,10 @@ const DEMO_ACCOUNTS = [
 export default function LoginPage() {
   const router = useRouter();
   const [mode, setMode] = useState<"login" | "register">("login");
-  const [email, setEmail] = useState("teacher@datenglish.vn");
-  const [password, setPassword] = useState("demo1234");
+  const [email, setEmail] = useState(DEMO ? "teacher@datenglish.vn" : "");
+  const [password, setPassword] = useState(DEMO ? "demo1234" : "");
   const [name, setName] = useState("");
-  const [inviteCode, setInviteCode] = useState("DAT-65T35");
+  const [inviteCode, setInviteCode] = useState(DEMO ? "DAT-65T35" : "");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -119,7 +122,7 @@ export default function LoginPage() {
           <span className="flex h-9 items-center justify-center rounded-xl bg-white/95 px-2 py-1 shadow-xs">
             <BrandMascot size={24} />
           </span>
-          DAT&apos;s English Class
+          DAT&apos;S ENGLISH CLASS
         </Link>
       </div>
 
@@ -128,7 +131,7 @@ export default function LoginPage() {
         <div className="lg:col-span-6 text-white space-y-5">
           <div className="inline-flex items-center gap-2 rounded-full bg-white/20 backdrop-blur-md border border-white/30 px-4 py-1.5 text-xs font-bold text-white">
             <Sparkles className="h-3.5 w-3.5 text-[#fde68a]" />
-            DAT English Class · IELTS Workspace
+            DAT'S ENGLISH CLASS · IELTS Workspace
           </div>
 
           <h1 className="text-3xl sm:text-4xl font-bold tracking-tight leading-tight">
@@ -140,6 +143,7 @@ export default function LoginPage() {
           </h1>
 
           {/* One-click Demo Accounts */}
+          {DEMO && (
           <div className="rounded-3xl bg-white/95 backdrop-blur-md p-5 border border-white shadow-xl space-y-3 text-[#10243f]">
             <p className="text-xs font-bold text-[#4b6584]">
               Đăng nhập nhanh tài khoản Demo (mật khẩu chung:{" "}
@@ -172,6 +176,7 @@ export default function LoginPage() {
               ))}
             </div>
           </div>
+          )}
         </div>
 
         {/* Right floating auth card */}
@@ -264,7 +269,7 @@ export default function LoginPage() {
                     type="text"
                     value={inviteCode}
                     onChange={(e) => setInviteCode(e.target.value)}
-                    placeholder="VD: DAT-65T35 hoặc DAT-70T24"
+                    placeholder="VD: DAT-65T35 (thầy/cô gửi mã lớp)"
                     className="pill-input w-full px-4 py-2.5 text-sm uppercase tracking-wider font-semibold"
                   />
                 </div>

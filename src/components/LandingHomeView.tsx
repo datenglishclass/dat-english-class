@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { isDemoMode } from "@/lib/mode";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -185,7 +186,7 @@ export function LandingHomeView({
             <BrandMascot size={26} />
           </span>
           <span className="text-lg font-extrabold tracking-tight text-white drop-shadow-xs">
-            DAT&apos;s English Class
+            DAT&apos;S ENGLISH CLASS
           </span>
         </Link>
 
@@ -382,6 +383,8 @@ export function LandingHomeView({
                   <ArrowRight className="h-4 w-4" />
                 </MagneticButton>
 
+                {isDemoMode() && (
+                <>
                 <button
                   type="button"
                   disabled={Boolean(quickLoading)}
@@ -403,6 +406,8 @@ export function LandingHomeView({
                     ? "Đang tải..."
                     : "Demo Học sinh"}
                 </button>
+                </>
+                )}
               </>
             )}
           </div>

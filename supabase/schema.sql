@@ -179,3 +179,30 @@ CREATE INDEX IF NOT EXISTS idx_student_assignments_class ON student_assignments(
 CREATE INDEX IF NOT EXISTS idx_student_assignments_student ON student_assignments(student_id, status);
 CREATE INDEX IF NOT EXISTS idx_feedbacks_sa ON feedbacks(student_assignment_id, status);
 CREATE INDEX IF NOT EXISTS idx_streaks_current ON student_streaks(current_streak DESC, longest_streak DESC);
+
+-- Khóa Data API của Supabase: bật RLS, không tạo policy nào -> khóa anon/authenticated
+-- không đọc/ghi được gì. App kết nối bằng chủ bảng (postgres) nên vẫn chạy bình thường.
+ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE curriculums ENABLE ROW LEVEL SECURITY;
+ALTER TABLE curriculum_lessons ENABLE ROW LEVEL SECURITY;
+ALTER TABLE classes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE class_enrollments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE class_lessons ENABLE ROW LEVEL SECURITY;
+ALTER TABLE assignments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE student_assignments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE private_files ENABLE ROW LEVEL SECURITY;
+ALTER TABLE submission_versions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE feedbacks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE student_streaks ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE IF NOT EXISTS login_attempts (
+  key TEXT PRIMARY KEY,
+  fails INTEGER NOT NULL DEFAULT 0,
+  first_at TEXT NOT NULL,
+  locked_until TEXT
+);
+ALTER TABLE login_attempts ENABLE ROW LEVEL SECURITY;
+
+-- Teacher accounts can be locked (co-teachers who leave keep their history).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS disabled INTEGER NOT NULL DEFAULT 0;

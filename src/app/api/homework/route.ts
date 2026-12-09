@@ -44,7 +44,7 @@ export async function GET() {
     name: string;
     target_band: string | null;
   }>(
-    "SELECT id, name, target_band FROM classes WHERE teacher_id = ? ORDER BY created_at DESC",
+    "SELECT id, name, target_band FROM classes WHERE EXISTS (SELECT 1 FROM users tu WHERE tu.id = ? AND tu.role = 'teacher' AND tu.disabled = 0) ORDER BY created_at DESC",
     [user.id]
   );
 
@@ -55,7 +55,7 @@ export async function GET() {
      FROM assignments a
      JOIN classes c ON c.id = a.class_id
      LEFT JOIN class_lessons cl ON cl.id = a.class_lesson_id
-     WHERE c.teacher_id = ?
+     WHERE EXISTS (SELECT 1 FROM users tu WHERE tu.id = ? AND tu.role = 'teacher' AND tu.disabled = 0)
      ORDER BY COALESCE(cl.order_index, 999) ASC, a.created_at DESC`,
     [user.id]
   );
@@ -68,7 +68,7 @@ export async function GET() {
      FROM student_assignments sa
      JOIN classes c ON c.id = sa.class_id
      JOIN users u ON u.id = sa.student_id
-     WHERE c.teacher_id = ?
+     WHERE EXISTS (SELECT 1 FROM users tu WHERE tu.id = ? AND tu.role = 'teacher' AND tu.disabled = 0)
      ORDER BY u.name ASC`,
     [user.id]
   );

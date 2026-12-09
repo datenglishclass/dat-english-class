@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { attachUpload } from "@/lib/upload-client";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -131,7 +132,13 @@ export function StudentAssignmentView({
       const fd = new FormData();
       fd.append("contentText", contentText);
       fd.append("externalUrl", externalUrl);
-      fd.append("audioFile", audioFile);
+      try {
+        await attachUpload(fd, "audioFile", audioFile, studentAssignmentId, "submission");
+      } catch (err) {
+        setSubmitting(false);
+        setMessage(err instanceof Error ? err.message : "Không thể tải file ghi âm.");
+        return;
+      }
       res = await fetch(
         `/api/student-assignments/${studentAssignmentId}/submissions`,
         {

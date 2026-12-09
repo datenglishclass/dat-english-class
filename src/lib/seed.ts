@@ -1,5 +1,6 @@
 import { execute, queryOne } from "./db";
 import { hashPassword } from "./auth";
+import { isDemoMode } from "./mode";
 import { generateDemoWavBuffer } from "./audio-gen";
 import { savePrivateFile } from "./storage";
 import { ensureStudentStreaksSeeded } from "./streaks";
@@ -19,18 +20,30 @@ export async function ensureSeeded(): Promise<void> {
   const dateOnly = (daysAgo: number) =>
     new Date(now.getTime() - daysAgo * 86400 * 1000).toISOString().slice(0, 10);
 
+  const demo = isDemoMode();
   const demoPass = hashPassword("demo1234");
 
-  // 1. Users: 1 Teacher + 6 Students
+  // Real classroom: the teacher account comes from env, never demo1234.
+  const teacherEmail = demo
+    ? "teacher@datenglish.vn"
+    : (process.env.TEACHER_EMAIL || "").trim().toLowerCase();
+  const teacherPassword = demo ? "demo1234" : process.env.TEACHER_PASSWORD || "";
+  if (!demo && (!teacherEmail || teacherPassword.length < 8)) {
+    throw new Error(
+      "Chế độ dạy thật cần TEACHER_EMAIL và TEACHER_PASSWORD (tối thiểu 8 ký tự) để tạo tài khoản giáo viên."
+    );
+  }
+
+  // 1. Users: 1 Teacher (+ 6 demo students in demo mode)
   const insertUserSql =
     "INSERT INTO users (id, email, name, role, password_hash, avatar_color, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING";
 
   await execute(insertUserSql, [
     "teacher-dat",
-    "teacher@datenglish.vn",
-    "Thầy Đạt",
+    teacherEmail,
+    (!demo && process.env.TEACHER_NAME?.trim()) || "Thầy Đạt",
     "teacher",
-    demoPass,
+    demo ? demoPass : hashPassword(teacherPassword),
     "#FF9F38",
     iso(30),
   ]);
@@ -44,7 +57,7 @@ export async function ensureSeeded(): Promise<void> {
     { id: "stu-ngoc", email: "ngoc@student.vn", name: "Đỗ Bảo Ngọc", color: "#EC4899" },
   ];
 
-  for (const s of students) {
+  for (const s of demo ? students : []) {
     await execute(insertUserSql, [
       s.id,
       s.email,
@@ -153,6 +166,10 @@ export async function ensureSeeded(): Promise<void> {
       iso(28),
     ]);
   }
+
+  // Real classroom stops here: teacher + curriculum template only. Classes,
+  // students and homework are created by the teacher in the app.
+  if (!demo) return;
 
   // 3. Two Classes sharing the SAME curriculum
   const class1Id = "class-ielts-65";

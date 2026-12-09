@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { attachUpload } from "@/lib/upload-client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -288,7 +289,13 @@ export function GradingStudioView({
       if (feedbackDocFile) {
         const fd = new FormData();
         fd.append("payload", JSON.stringify(payloadObj));
-        fd.append("feedbackFile", feedbackDocFile);
+        try {
+          await attachUpload(fd, "feedbackFile", feedbackDocFile, studentAssignmentId, "feedback");
+        } catch (err) {
+          setSaving(false);
+          setToast(err instanceof Error ? err.message : "Không thể tải file sửa bài.");
+          return false;
+        }
         res = await fetch(
           `/api/student-assignments/${studentAssignmentId}/feedback`,
           {

@@ -145,6 +145,7 @@ export function ClassDetailView({ classId }: { classId: string }) {
   const [stuTargetBand, setStuTargetBand] = useState("");
   const [savingStudent, setSavingStudent] = useState(false);
   const [studentMessage, setStudentMessage] = useState("");
+  const [newAccount, setNewAccount] = useState<{ name: string; email: string; password: string } | null>(null);
 
   const loadData = useCallback(async () => {
     const res = await fetch(`/api/classes/${classId}`, { cache: "no-store" });
@@ -277,10 +278,18 @@ export function ClassDetailView({ classId }: { classId: string }) {
       setStudentMessage(json.error || "Không thể thêm học sinh.");
       return;
     }
+    if (json.createdNewAccount && json.defaultPasswordNote) {
+      setNewAccount({
+        name: stuName.trim(),
+        email: stuEmail.trim().toLowerCase(),
+        password: json.defaultPasswordNote,
+      });
+    } else {
+      setShowStudentModal(false);
+    }
     setStuName("");
     setStuEmail("");
     setStuTargetBand("");
-    setShowStudentModal(false);
     await loadData();
   }
 
@@ -380,6 +389,23 @@ export function ClassDetailView({ classId }: { classId: string }) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                const typed = window.prompt(
+                  `Xóa lớp "${classInfo.name}" cùng toàn bộ bài tập, bài nộp, feedback và file ghi âm? Không khôi phục được.
+
+Gõ XOA để xác nhận:`
+                );
+                if (typed?.trim().toUpperCase() !== "XOA") return;
+                const res = await fetch(`/api/classes/${classId}`, { method: "DELETE" });
+                if (res.ok) window.location.href = "/teacher/classes";
+                else window.alert("Không xóa được lớp.");
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full bg-white/15 border border-white/40 px-4 py-2 text-xs font-bold text-white hover:bg-red-500/80 cursor-pointer"
+            >
+              Xóa lớp
+            </button>
             <button
               type="button"
               onClick={() => setShowStudentModal(true)}
@@ -1309,7 +1335,7 @@ export function ClassDetailView({ classId }: { classId: string }) {
               </h2>
               <button
                 type="button"
-                onClick={() => setShowStudentModal(false)}
+                onClick={() => { setShowStudentModal(false); setNewAccount(null); }}
                 className="rounded-full p-1.5 text-[#527182] hover:bg-[#eef9f9] cursor-pointer"
               >
                 <X className="h-5 w-5" />
@@ -1342,8 +1368,8 @@ export function ClassDetailView({ classId }: { classId: string }) {
                   className="pill-input w-full px-3.5 py-2 text-sm"
                 />
                 <p className="mt-1 text-[11px] text-[#5c7b8c]">
-                  Nếu chưa có tài khoản, hệ thống tự tạo với mật khẩu mặc định{" "}
-                  <code>demo1234</code>.
+                  Nếu chưa có tài khoản, hệ thống tự tạo và hiện mật khẩu để
+                  thầy/cô gửi cho học sinh.
                 </p>
               </div>
               <div>
@@ -1361,13 +1387,29 @@ export function ClassDetailView({ classId }: { classId: string }) {
               {studentMessage && (
                 <p className="text-xs font-bold text-red-600">{studentMessage}</p>
               )}
+              {newAccount && (
+                <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-[#163242] space-y-1">
+                  <p className="font-extrabold text-emerald-700">
+                    Đã tạo tài khoản cho {newAccount.name}. Gửi thông tin này cho học sinh:
+                  </p>
+                  <p>
+                    Email: <code className="font-bold">{newAccount.email}</code>
+                  </p>
+                  <p>
+                    Mật khẩu: <code className="font-bold select-all">{newAccount.password}</code>
+                  </p>
+                  <p className="text-[11px] text-[#5c7b8c]">
+                    Mật khẩu chỉ hiện một lần — hãy chép lại trước khi đóng.
+                  </p>
+                </div>
+              )}
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowStudentModal(false)}
+                  onClick={() => { setShowStudentModal(false); setNewAccount(null); }}
                   className="rounded-full border border-[#cde6e8] px-4 py-2 text-xs font-bold text-[#527182] cursor-pointer"
                 >
-                  Hủy
+                  {newAccount ? "Đóng" : "Hủy"}
                 </button>
                 <button
                   type="submit"

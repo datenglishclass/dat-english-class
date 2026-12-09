@@ -125,6 +125,7 @@ export function StudentProfileView({
               {data.student.target_band && ` · Band mục tiêu ${data.student.target_band}`}
             </p>
           </div>
+          <ResetPasswordButton classId={classId} studentId={studentId} />
         </div>
       </div>
 
@@ -377,6 +378,66 @@ export function StudentProfileView({
           })
         )}
       </div>
+    </div>
+  );
+}
+
+function ResetPasswordButton({
+  classId,
+  studentId,
+}: {
+  classId: string;
+  studentId: string;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<string | null>(null);
+
+  async function reset() {
+    if (!window.confirm("Đặt mật khẩu mới cho học sinh này? Mật khẩu cũ sẽ hết dùng được.")) return;
+    setBusy(true);
+    const res = await fetch(
+      `/api/classes/${classId}/students/${studentId}/reset-password`,
+      { method: "POST" }
+    );
+    const json = await res.json().catch(() => ({}));
+    setBusy(false);
+    setResult(res.ok ? `Mật khẩu mới: ${json.password}` : json.error || "Không đặt lại được.");
+  }
+
+  return (
+    <div className="ml-auto flex flex-col items-end gap-1">
+      <button
+        type="button"
+        disabled={busy}
+        onClick={reset}
+        className="rounded-full bg-white/20 border border-white/40 px-4 py-2 text-xs font-bold text-white hover:bg-white/30 transition cursor-pointer"
+      >
+        {busy ? "Đang đặt lại..." : "Đặt lại mật khẩu"}
+      </button>
+      <button
+        type="button"
+        onClick={async () => {
+          if (
+            !window.confirm(
+              "Xóa học sinh này khỏi lớp? Bài nộp, feedback và file của em trong lớp này sẽ bị xóa. Nếu em không học lớp nào khác, tài khoản cũng bị xóa."
+            )
+          )
+            return;
+          const res = await fetch(`/api/classes/${classId}/students/${studentId}`, {
+            method: "DELETE",
+          });
+          if (res.ok) window.location.href = `/teacher/classes/${classId}`;
+          else window.alert("Không xóa được học sinh.");
+        }}
+        className="rounded-full bg-white/10 border border-white/30 px-4 py-1.5 text-[11px] font-bold text-white/90 hover:bg-red-500/80 transition cursor-pointer"
+      >
+        Xóa khỏi lớp
+      </button>
+      {result && (
+        <p className="rounded-xl bg-white/95 px-3 py-1.5 text-xs font-bold text-[#163242] select-all">
+          {result}
+        </p>
+      )}
     </div>
   );
 }
