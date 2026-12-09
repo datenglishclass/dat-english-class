@@ -27,7 +27,7 @@ export function parseStudentList(text: string): { rows: Row[]; skipped: string[]
     const match = line.match(EMAIL_RE);
     if (!match) {
       // A header row ("Họ tên / Email") is expected; anything else is reported.
-      if (!/e-?mail/i.test(line)) skipped.push(line.replace(/	+/g, " · "));
+      if (!/e-?mail/i.test(line)) skipped.push(line.replace(/\t+/g, " · "));
       continue;
     }
     const email = match[0].toLowerCase();
