@@ -4,6 +4,7 @@ import { getCurrentUser, isMainTeacher } from "@/lib/auth";
 import { AppShell } from "@/components/AppShell";
 import { ChangePasswordForm } from "@/components/ChangePasswordForm";
 import { TeacherTeamPanel } from "@/components/TeacherTeamPanel";
+import { BackupPanel } from "@/components/BackupPanel";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,7 @@ export default async function AccountPage() {
         </div>
         <ChangePasswordForm />
         {isMainTeacher(user) && <TeacherTeamPanel />}
+        {isMainTeacher(user) && <BackupPanel />}
       </div>
     </AppShell>
   );

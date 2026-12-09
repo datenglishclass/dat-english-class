@@ -27,6 +27,7 @@ import {
   SkillBadge,
 } from "./StatusBadge";
 import type { LessonStatus } from "@/lib/types";
+import { BulkStudentsModal } from "@/components/BulkStudentsModal";
 
 interface ClassLesson {
   id: string;
@@ -140,6 +141,7 @@ export function ClassDetailView({ classId }: { classId: string }) {
 
   // Add Student Modal
   const [showStudentModal, setShowStudentModal] = useState(false);
+  const [showBulkModal, setShowBulkModal] = useState(false);
   const [stuName, setStuName] = useState("");
   const [stuEmail, setStuEmail] = useState("");
   const [stuTargetBand, setStuTargetBand] = useState("");
@@ -413,6 +415,14 @@ Gõ XOA để xác nhận:`
             >
               <UserPlus className="h-3.5 w-3.5 text-[#2ec4b6]" />
               Thêm học sinh
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowBulkModal(true)}
+              className="inline-flex items-center gap-1.5 rounded-full bg-white/95 px-4 py-2 text-xs font-extrabold text-[#163242] shadow-sm hover:bg-white cursor-pointer"
+            >
+              <UserPlus className="h-3.5 w-3.5 text-[#256fe5]" />
+              Thêm nhiều em
             </button>
             <Link
               href={`/teacher/classes/${classId}/assignments/new`}
@@ -1323,6 +1333,15 @@ Gõ XOA để xác nhận:`
             </form>
           </div>
         </div>
+      )}
+
+      {showBulkModal && classInfo && (
+        <BulkStudentsModal
+          classId={classId}
+          className={classInfo.name}
+          onClose={() => setShowBulkModal(false)}
+          onDone={() => loadData()}
+        />
       )}
 
       {/* MODAL: Add Student */}

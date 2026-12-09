@@ -89,7 +89,7 @@ async function getSqliteDb(): Promise<SqliteDb> {
   return db;
 }
 
-const APP_TABLES = [
+export const APP_TABLES = [
   "users",
   "sessions",
   "curriculums",

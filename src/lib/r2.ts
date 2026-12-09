@@ -88,3 +88,16 @@ export async function r2Size(key: string): Promise<number | null> {
 export async function r2Delete(key: string): Promise<void> {
   await r2().fetch(objectUrl(key).toString(), { method: "DELETE" });
 }
+
+/** Keys under a prefix (up to 1000), oldest name first. */
+export async function r2List(prefix: string): Promise<string[]> {
+  const account = process.env.R2_ACCOUNT_ID!.trim();
+  const bucket = process.env.R2_BUCKET!.trim();
+  const url = new URL(`https://${account}.r2.cloudflarestorage.com/${bucket}`);
+  url.searchParams.set("list-type", "2");
+  url.searchParams.set("prefix", prefix);
+  const res = await r2().fetch(url.toString());
+  if (!res.ok) return [];
+  const xml = await res.text();
+  return [...xml.matchAll(/<Key>([^<]+)<\/Key>/g)].map((m) => m[1]).sort();
+}
