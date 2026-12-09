@@ -3,6 +3,8 @@ import { ensureBootstrapped } from "@/lib/bootstrap";
 import { getCurrentUser } from "@/lib/auth";
 import { AppShell } from "@/components/AppShell";
 
+export const dynamic = "force-dynamic";
+
 export default async function TeacherLayout({
   children,
 }: {
