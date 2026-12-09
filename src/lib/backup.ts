@@ -3,8 +3,14 @@ import { APP_TABLES, queryAll } from "./db";
 import { isR2Mode, r2Delete, r2List } from "./r2";
 import { savePrivateFile } from "./storage";
 
-/** Tables worth keeping; sessions and login counters are throwaway. */
-const SKIP = new Set(["sessions", "login_attempts"]);
+/** Tables worth keeping; sessions, counters and phone subscriptions are throwaway. */
+const SKIP = new Set([
+  "sessions",
+  "login_attempts",
+  "message_reads",
+  "push_subscriptions",
+  "notify_log",
+]);
 const KEEP_LATEST = 12; // about three months of weekly backups
 export const BACKUP_PREFIX = "backups/";
 

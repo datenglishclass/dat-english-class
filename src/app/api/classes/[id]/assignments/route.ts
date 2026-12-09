@@ -4,6 +4,8 @@ import { z } from "zod";
 import { ensureBootstrapped } from "@/lib/bootstrap";
 import { assertTeacherOwnsClass, getCurrentUser } from "@/lib/auth";
 import { execute, queryAll, queryOne } from "@/lib/db";
+import { notifyEach } from "@/lib/push";
+import { formatDueVi } from "@/lib/reminders";
 
 const createAssignmentSchema = z.object({
   title: z.string().min(2),
@@ -122,7 +124,9 @@ export async function POST(
     );
   }
 
+  const dueText = parsed.data.dueDate ? formatDueVi(parsed.data.dueDate) : "";
   const createdIds: string[] = [];
+  const pushes: Parameters<typeof notifyEach>[0] = [];
   for (const s of targetStudents) {
     const saId = `sa-${crypto.randomUUID().slice(0, 8)}`;
     const studentDocUrl = makeCopy
@@ -135,7 +139,19 @@ export async function POST(
       [saId, assignmentId, s.student_id, classId, studentDocUrl, now]
     );
     createdIds.push(saId);
+    pushes.push({
+      userId: s.student_id,
+      payload: {
+        title: "Bài tập mới",
+        body: dueText
+          ? `${parsed.data.title.trim()} · hạn ${dueText}`
+          : parsed.data.title.trim(),
+        url: `/student/assignments/${saId}`,
+        tag: `assignment-${assignmentId}`,
+      },
+    });
   }
+  notifyEach(pushes);
 
   return NextResponse.json(
     {

@@ -5,6 +5,8 @@ import { AppShell } from "@/components/AppShell";
 import { ChangePasswordForm } from "@/components/ChangePasswordForm";
 import { TeacherTeamPanel } from "@/components/TeacherTeamPanel";
 import { BackupPanel } from "@/components/BackupPanel";
+import { PushSettingsCard } from "@/components/PushControls";
+import { LogoutButton } from "@/components/LogoutButton";
 
 export const dynamic = "force-dynamic";
 
@@ -38,17 +40,24 @@ export default async function AccountPage() {
 
         {main ? (
           <div className="grid gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:items-start">
-            <ChangePasswordForm />
+            <div className="space-y-4">
+              <PushSettingsCard />
+              <ChangePasswordForm />
+            </div>
             <div className="space-y-4">
               <TeacherTeamPanel />
               <BackupPanel />
             </div>
           </div>
         ) : (
-          <div className="max-w-md">
+          <div className="max-w-md space-y-4">
+            <PushSettingsCard />
             <ChangePasswordForm />
           </div>
         )}
+        <div className="sm:hidden">
+          <LogoutButton />
+        </div>
       </div>
     </AppShell>
   );

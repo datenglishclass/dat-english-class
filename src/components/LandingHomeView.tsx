@@ -16,6 +16,7 @@ import {
   LogOut,
   MessageSquareHeart,
   RotateCcw,
+  Smartphone,
   Sparkles,
   Target,
 } from "lucide-react";
@@ -385,6 +386,13 @@ export function LandingHomeView({
                   Đăng nhập lớp học
                   <ArrowRight className="h-4 w-4" />
                 </MagneticButton>
+                <Link
+                  href="/cai-app"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-white/18 backdrop-blur-md border border-white/35 px-4 py-2.5 text-xs font-bold text-white hover:bg-white/28 transition"
+                >
+                  <Smartphone className="h-4 w-4" />
+                  Cài app trên điện thoại
+                </Link>
 
                 {isDemoMode() && (
                 <>

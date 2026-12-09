@@ -104,6 +104,10 @@ export const APP_TABLES = [
   "feedbacks",
   "student_streaks",
   "login_attempts",
+  "messages",
+  "message_reads",
+  "push_subscriptions",
+  "notify_log",
 ];
 
 const SCHEMA_STATEMENTS: string[] = [
@@ -271,6 +275,35 @@ const SCHEMA_STATEMENTS: string[] = [
     first_at TEXT NOT NULL,
     locked_until TEXT
   )`,
+  `CREATE TABLE IF NOT EXISTS messages (
+    id TEXT PRIMARY KEY,
+    class_id TEXT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+    student_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+    sender_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    body TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS message_reads (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    class_id TEXT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+    thread_id TEXT NOT NULL,
+    last_read_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, class_id, thread_id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS push_subscriptions (
+    endpoint TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    user_agent TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS notify_log (
+    key TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_messages_thread ON messages(class_id, student_id, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_push_user ON push_subscriptions(user_id)`,
   `CREATE INDEX IF NOT EXISTS idx_classes_teacher ON classes(teacher_id)`,
   `CREATE INDEX IF NOT EXISTS idx_enrollments_student ON class_enrollments(student_id)`,
   `CREATE INDEX IF NOT EXISTS idx_class_lessons_class ON class_lessons(class_id, order_index)`,

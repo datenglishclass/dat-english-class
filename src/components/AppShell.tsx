@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import {
   BookOpen,
   ClipboardCheck,
@@ -9,10 +10,12 @@ import {
   Home,
   LayoutGrid,
   LogOut,
+  MessageCircle,
   MessageSquareHeart,
   Trophy,
 } from "lucide-react";
 import type { SessionUser } from "@/lib/types";
+import { forgetPushOnThisDevice } from "@/lib/push-client";
 
 export function BrandMascot({ size = 36 }: { size?: number }) {
   return (
@@ -37,12 +40,16 @@ export function AppShell({
   const router = useRouter();
 
   async function handleLogout() {
+    await forgetPushOnThisDevice();
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/");
     router.refresh();
   }
 
   const isTeacher = user.role === "teacher";
+  const unread = useUnreadMessages(pathname);
+  const messagesHref = isTeacher ? "/teacher/messages" : "/student/messages";
+  const onMessages = pathname.startsWith(messagesHref);
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -57,7 +64,7 @@ export function AppShell({
                 <BrandMascot size={26} />
               </span>
               <div className="leading-tight whitespace-nowrap sm:hidden lg:block">
-                <span className="block text-base font-extrabold tracking-tight text-[#10243f]">
+                <span className="block text-[15px] sm:text-base font-extrabold tracking-tight text-[#10243f]">
                   DAT&apos;S ENGLISH CLASS
                 </span>
                 <span className="block text-[12px] font-medium text-[#5c7494]">
@@ -72,7 +79,7 @@ export function AppShell({
               <nav className="hidden sm:flex items-center gap-1 rounded-full bg-[#eef5ff] p-1 border border-[#d6e6fb]">
                 <Link
                   href="/teacher/classes"
-                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-semibold transition ${
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-semibold transition ${
                     pathname.startsWith("/teacher/classes") ||
                     pathname.startsWith("/teacher/grading")
                       ? "bg-white text-[#10243f] shadow-xs"
@@ -84,7 +91,7 @@ export function AppShell({
                 </Link>
                 <Link
                   href="/teacher/homework"
-                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-semibold transition ${
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-semibold transition ${
                     pathname.startsWith("/teacher/homework")
                       ? "bg-white text-[#10243f] shadow-xs"
                       : "text-[#4b6584] hover:text-[#10243f]"
@@ -95,7 +102,7 @@ export function AppShell({
                 </Link>
                 <Link
                   href="/teacher/curriculums"
-                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-semibold transition ${
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-semibold transition ${
                     pathname.startsWith("/teacher/curriculums")
                       ? "bg-white text-[#10243f] shadow-xs"
                       : "text-[#4b6584] hover:text-[#10243f]"
@@ -106,7 +113,7 @@ export function AppShell({
                 </Link>
                 <Link
                   href="/teacher/leaderboard"
-                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-semibold transition ${
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-semibold transition ${
                     pathname.startsWith("/teacher/leaderboard")
                       ? "bg-white text-[#10243f] shadow-xs"
                       : "text-[#4b6584] hover:text-[#10243f]"
@@ -120,7 +127,7 @@ export function AppShell({
               <nav className="hidden sm:flex items-center gap-1 rounded-full bg-[#eef5ff] p-1 border border-[#d6e6fb]">
                 <Link
                   href="/student"
-                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-semibold transition ${
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-semibold transition ${
                     pathname === "/student" ||
                     pathname.startsWith("/student/assignments")
                       ? "bg-white text-[#10243f] shadow-xs"
@@ -132,7 +139,7 @@ export function AppShell({
                 </Link>
                 <Link
                   href="/student/feedback"
-                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-semibold transition ${
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-semibold transition ${
                     pathname.startsWith("/student/feedback")
                       ? "bg-white text-[#10243f] shadow-xs"
                       : "text-[#4b6584] hover:text-[#10243f]"
@@ -143,7 +150,7 @@ export function AppShell({
                 </Link>
                 <Link
                   href="/student/streak"
-                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-semibold transition ${
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-semibold transition ${
                     pathname.startsWith("/student/streak")
                       ? "bg-white text-[#10243f] shadow-xs"
                       : "text-[#4b6584] hover:text-[#10243f]"
@@ -156,10 +163,27 @@ export function AppShell({
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <Link
+              href={messagesHref}
+              aria-label={unread ? `Tin nhắn, ${unread} chưa đọc` : "Tin nhắn"}
+              title="Tin nhắn"
+              className={`relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition ${
+                onMessages
+                  ? "border-[#10243f] bg-[#10243f] text-white"
+                  : "border-[#dce8f8] bg-white text-[#4b6584] hover:border-[#256fe5] hover:text-[#10243f]"
+              }`}
+            >
+              <MessageCircle className="h-[18px] w-[18px]" />
+              {unread > 0 && (
+                <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-extrabold leading-none text-white ring-2 ring-white">
+                  {unread > 99 ? "99+" : unread}
+                </span>
+              )}
+            </Link>
             <Link
               href="/"
-              className="hidden md:inline-flex items-center gap-1 rounded-full border border-[#dce8f8] bg-white px-3 py-1.5 text-xs font-semibold text-[#4b6584] hover:border-[#256fe5] hover:text-[#10243f] transition"
+              className="hidden xl:inline-flex items-center gap-1 rounded-full border border-[#dce8f8] bg-white px-3 py-1.5 text-xs font-semibold text-[#4b6584] hover:border-[#256fe5] hover:text-[#10243f] transition"
               title="Xem trang chủ website"
             >
               <Home className="h-3.5 w-3.5" />
@@ -169,7 +193,7 @@ export function AppShell({
             <Link
               href="/account"
               title="Tài khoản · đổi mật khẩu"
-              className="flex items-center gap-2 rounded-full bg-[#f3f8ff] px-3 py-1.5 border border-[#dce8f8] hover:border-[#256fe5] transition"
+              className="flex items-center gap-2 rounded-full bg-[#f3f8ff] p-1 xl:px-3 xl:py-1.5 border border-[#dce8f8] hover:border-[#256fe5] transition"
             >
               <span
                 className="flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold text-white"
@@ -177,7 +201,7 @@ export function AppShell({
               >
                 {user.name.trim().slice(0, 1).toUpperCase()}
               </span>
-              <div className="hidden md:block leading-tight">
+              <div className="hidden xl:block leading-tight">
                 <p className="text-xs font-bold text-[#10243f]">{user.name}</p>
                 <p className="text-[12px] text-[#5c7494]">
                   {isTeacher ? "Giáo viên" : "Học sinh"}
@@ -188,7 +212,7 @@ export function AppShell({
             <button
               type="button"
               onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#dce8f8] bg-white px-3 py-1.5 text-xs font-semibold text-[#4b6584] hover:border-[#10243f] hover:text-[#10243f] transition cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-[#dce8f8] bg-white px-3 py-1.5 text-xs font-semibold text-[#4b6584] hover:border-[#10243f] hover:text-[#10243f] transition cursor-pointer"
               title="Đăng xuất"
             >
               <LogOut className="h-3.5 w-3.5" />
@@ -283,4 +307,40 @@ export function AppShell({
       </main>
     </div>
   );
+}
+
+/** Unread message count for the header; also sets the badge on the installed app icon. */
+function useUnreadMessages(pathname: string): number {
+  const [unread, setUnread] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const res = await fetch("/api/messages/unread", { cache: "no-store" });
+        if (!res.ok || !alive) return;
+        const n = Number((await res.json()).unread) || 0;
+        setUnread(n);
+        const nav = navigator as Navigator & {
+          setAppBadge?: (n?: number) => Promise<void>;
+          clearAppBadge?: () => Promise<void>;
+        };
+        if (n > 0) nav.setAppBadge?.(n).catch(() => {});
+        else nav.clearAppBadge?.().catch(() => {});
+      } catch {
+        /* offline: keep the last count */
+      }
+    };
+    load();
+    const id = window.setInterval(load, 60_000);
+    document.addEventListener("visibilitychange", load);
+    window.addEventListener("dat:unread-changed", load);
+    return () => {
+      alive = false;
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", load);
+      window.removeEventListener("dat:unread-changed", load);
+    };
+  }, [pathname]);
+  return unread;
 }

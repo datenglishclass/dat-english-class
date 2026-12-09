@@ -11,6 +11,7 @@ import {
   type ResolvedUpload,
 } from "@/lib/uploads";
 import { recordStudentStreakActivity } from "@/lib/streaks";
+import { activeTeacherIds, notifyUsers } from "@/lib/push";
 
 
 export async function POST(
@@ -143,6 +144,19 @@ export async function POST(
   );
 
   const streakUpdate = await recordStudentStreakActivity(authRow.student_id);
+
+  if (user.role === "student") {
+    const asg = await queryOne<{ title: string }>(
+      "SELECT title FROM assignments WHERE id = ?",
+      [authRow.assignment_id]
+    );
+    notifyUsers(await activeTeacherIds(), {
+      title: nextVersion === 1 ? `${user.name} đã nộp bài` : `${user.name} đã nộp bản sửa`,
+      body: asg?.title ?? "Bài tập",
+      url: `/teacher/grading/${studentAssignmentId}`,
+      tag: `submit-${studentAssignmentId}`,
+    });
+  }
 
   return NextResponse.json(
     {

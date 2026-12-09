@@ -1,7 +1,8 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Be_Vietnam_Pro, Lora } from "next/font/google";
 import "./globals.css";
 import { ConfirmHost } from "@/components/ConfirmDialog";
+import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 
 const beVietnamPro = Be_Vietnam_Pro({
   subsets: ["latin", "vietnamese"],
@@ -19,9 +20,24 @@ export const metadata: Metadata = {
   title: "DAT'S ENGLISH CLASS · Học IELTS nhẹ nhàng, tiến bộ mỗi ngày",
   description:
     "Nền tảng dành cho giáo viên và học sinh IELTS: theo dõi lớp học, giáo trình theo tuần, bài tập về nhà và chu trình feedback Speaking & Writing rõ ràng.",
+  applicationName: "DAT'S ENGLISH CLASS",
   icons: {
-    icon: "/images/dat-logo.png",
+    icon: "/icons/icon-192.png",
+    apple: "/icons/apple-touch-icon.png",
   },
+  appleWebApp: {
+    capable: true,
+    title: "DAT Class",
+    statusBarStyle: "default",
+  },
+  formatDetection: { telephone: false },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#ffffff",
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({
@@ -34,6 +50,7 @@ export default function RootLayout({
       <body className="antialiased selection:bg-[#256fe5]/20 selection:text-[#10243f]">
         {children}
         <ConfirmHost />
+        <ServiceWorkerRegister />
       </body>
     </html>
   );

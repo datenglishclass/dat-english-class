@@ -5,6 +5,7 @@ import { ensureBootstrapped } from "@/lib/bootstrap";
 import { getAuthorizedStudentAssignment, getCurrentUser } from "@/lib/auth";
 import { execute, queryOne } from "@/lib/db";
 import { savePrivateFile } from "@/lib/storage";
+import { notifyUsers } from "@/lib/push";
 import {
   MAX_UPLOAD_BYTES,
   makeStorageKey,
@@ -272,6 +273,20 @@ export async function POST(
       "UPDATE student_assignments SET status = ?, updated_at = ? WHERE id = ?",
       [newAssignmentStatus, now, studentAssignmentId]
     );
+
+    const asg = await queryOne<{ title: string }>(
+      "SELECT title FROM assignments WHERE id = ?",
+      [authRow.assignment_id]
+    );
+    notifyUsers([authRow.student_id], {
+      title:
+        newAssignmentStatus === "revision_requested"
+          ? "Thầy cô nhờ bạn sửa bài"
+          : "Bài của bạn đã có feedback",
+      body: asg?.title ?? "Bài tập",
+      url: `/student/assignments/${studentAssignmentId}`,
+      tag: `feedback-${studentAssignmentId}`,
+    });
   }
 
   return NextResponse.json({
