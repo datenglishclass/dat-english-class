@@ -3,7 +3,7 @@ import path from "node:path";
 import { getSessionSecret } from "./auth";
 import { deletePrivateFile, getStoredFileSize } from "./storage";
 
-export type UploadPurpose = "submission" | "feedback";
+export type UploadPurpose = "submission" | "feedback" | "message";
 
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024; // 25MB
 
@@ -17,10 +17,11 @@ export type ResolvedUpload = {
 type Ticket = { k: string; n: string; t: string; sig: string };
 
 export function makeStorageKey(purpose: UploadPurpose, fileName: string): string {
-  const fallback = purpose === "feedback" ? ".docx" : ".webm";
+  const fallback = purpose === "feedback" ? ".docx" : purpose === "message" ? ".bin" : ".webm";
   const ext = path.extname(fileName || fallback) || fallback;
   const safeExt = ext.replace(/[^a-zA-Z0-9.]/g, "").slice(0, 10) || fallback;
-  return `${purpose === "feedback" ? "fb-" : ""}${crypto.randomUUID()}${safeExt}`;
+  const prefix = purpose === "feedback" ? "fb-" : purpose === "message" ? "msg/" : "";
+  return `${prefix}${crypto.randomUUID()}${safeExt}`;
 }
 
 function sign(parts: string[]): string {

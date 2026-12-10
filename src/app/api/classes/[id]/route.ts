@@ -138,8 +138,9 @@ export async function DELETE(
     return NextResponse.json({ error: "Bạn không có quyền xóa lớp này." }, { status: 403 });
   }
   const files = await queryAll<{ storage_key: string }>(
-    "SELECT storage_key FROM private_files WHERE class_id = ?",
-    [classId]
+    `SELECT storage_key FROM private_files WHERE class_id = ?
+     UNION ALL SELECT storage_key FROM message_files WHERE class_id = ?`,
+    [classId, classId]
   );
   await execute("DELETE FROM classes WHERE id = ?", [classId]);
   await deletePrivateFiles(files.map((f) => f.storage_key)).catch(() => {});

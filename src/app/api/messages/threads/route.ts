@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { queryAll, queryOne } from "@/lib/db";
-import { STUDENT_INBOX, canUseClass } from "@/lib/messages";
+import { PREVIEW_SQL, STUDENT_INBOX, canUseClass } from "@/lib/messages";
 
 export const dynamic = "force-dynamic";
 
@@ -57,7 +57,7 @@ export async function GET(req: Request) {
     unread: number;
   }>(
     `SELECT u.id, u.name, u.avatar_color,
-       (SELECT m.body FROM messages m WHERE m.class_id = ? AND m.student_id = u.id ORDER BY m.created_at DESC LIMIT 1) AS last_body,
+       (SELECT ${PREVIEW_SQL} FROM messages m LEFT JOIN message_files f ON f.message_id = m.id WHERE m.class_id = ? AND m.student_id = u.id ORDER BY m.created_at DESC LIMIT 1) AS last_body,
        (SELECT m.created_at FROM messages m WHERE m.class_id = ? AND m.student_id = u.id ORDER BY m.created_at DESC LIMIT 1) AS last_at,
        (SELECT m.sender_id FROM messages m WHERE m.class_id = ? AND m.student_id = u.id ORDER BY m.created_at DESC LIMIT 1) AS last_sender,
        (SELECT COUNT(*) FROM messages m
@@ -78,7 +78,8 @@ export async function GET(req: Request) {
   });
 
   const announcement = await queryOne<{ body: string; created_at: string }>(
-    "SELECT body, created_at FROM messages WHERE class_id = ? AND student_id IS NULL ORDER BY created_at DESC LIMIT 1",
+    `SELECT ${PREVIEW_SQL} AS body, m.created_at FROM messages m LEFT JOIN message_files f ON f.message_id = m.id
+     WHERE m.class_id = ? AND m.student_id IS NULL ORDER BY m.created_at DESC LIMIT 1`,
     [classId]
   );
 

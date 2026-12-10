@@ -180,6 +180,11 @@ export async function DELETE(
     "SELECT storage_key FROM private_files WHERE class_id = ? AND owner_student_id = ?",
     [classId, studentId]
   );
+  const messageFiles = await queryAll<{ storage_key: string }>(
+    `SELECT f.storage_key FROM message_files f JOIN messages m ON m.id = f.message_id
+     WHERE m.student_id = ? OR m.sender_id = ?`,
+    [studentId, studentId]
+  );
   await execute(
     "DELETE FROM student_assignments WHERE class_id = ? AND student_id = ?",
     [classId, studentId]
@@ -200,6 +205,10 @@ export async function DELETE(
   if (!other) {
     await execute("DELETE FROM users WHERE id = ? AND role = 'student'", [studentId]);
     accountDeleted = true;
+  }
+  if (accountDeleted) {
+    // Their messages went with the account (ON DELETE CASCADE); drop the stored files too.
+    files.push(...messageFiles);
   }
   await deletePrivateFiles(files.map((f) => f.storage_key)).catch(() => {});
   return NextResponse.json({ ok: true, accountDeleted });

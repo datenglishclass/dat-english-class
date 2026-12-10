@@ -9,5 +9,5 @@ export default async function AppStartPage() {
   await ensureBootstrapped();
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  redirect(user.role === "teacher" ? "/teacher/classes" : "/student");
+  redirect(user.role === "teacher" ? "/teacher/today" : "/student");
 }

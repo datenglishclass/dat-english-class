@@ -151,7 +151,7 @@ export function ConfirmHost() {
               {pending.title}
             </h2>
             {pending.message && (
-              <p id={messageId} className="text-sm leading-relaxed text-[#527182]">
+              <p id={messageId} className="whitespace-pre-line text-sm leading-relaxed text-[#527182]">
                 {pending.message}
               </p>
             )}

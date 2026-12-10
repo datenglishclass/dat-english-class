@@ -81,7 +81,8 @@ export function AppShell({
                   href="/teacher/classes"
                   className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-semibold transition ${
                     pathname.startsWith("/teacher/classes") ||
-                    pathname.startsWith("/teacher/grading")
+                    pathname.startsWith("/teacher/grading") ||
+                    pathname.startsWith("/teacher/today")
                       ? "bg-white text-[#10243f] shadow-xs"
                       : "text-[#4b6584] hover:text-[#10243f]"
                   }`}
@@ -227,7 +228,7 @@ export function AppShell({
             <Link
               href="/teacher/classes"
               className={`flex-1 text-center rounded-full py-1.5 text-[12px] font-bold ${
-                pathname.startsWith("/teacher/classes")
+                pathname.startsWith("/teacher/classes") || pathname.startsWith("/teacher/today")
                   ? "bg-[#256fe5] text-white"
                   : "bg-white text-[#4b6584] border border-[#dce8f8]"
               }`}

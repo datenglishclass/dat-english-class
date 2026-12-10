@@ -10,7 +10,17 @@ import {
   useRef,
   useState,
 } from "react";
-import { ChevronLeft, Megaphone, MessageCircle, Send, Trash2 } from "lucide-react";
+import {
+  ChevronLeft,
+  Download,
+  FileText,
+  Megaphone,
+  MessageCircle,
+  Paperclip,
+  Send,
+  Trash2,
+  X,
+} from "lucide-react";
 import { askConfirm } from "@/components/ConfirmDialog";
 import { PushPromptBanner } from "@/components/PushControls";
 
@@ -24,6 +34,9 @@ type Message = {
   sender_color: string;
   body: string;
   created_at: string;
+  file_name: string | null;
+  file_mime: string | null;
+  file_size: number | null;
 };
 
 type ClassItem = { id: string; name: string; unread: number };
@@ -146,6 +159,111 @@ function pingUnread() {
   window.dispatchEvent(new Event("dat:unread-changed"));
 }
 
+/* ---------- attachments ---------- */
+
+const INLINE_IMAGES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+const MAX_FILE_BYTES = 25 * 1024 * 1024;
+const FILE_ACCEPT =
+  "image/*,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.mp3,.m4a,.wav,.webm,audio/*";
+
+function formatSize(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1).replace(".", ",")} MB`;
+}
+
+/** Phone photos are often 4–8MB; shrink big ones before sending. */
+async function shrinkImage(file: File): Promise<File> {
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) return file;
+  if (file.size < 1.5 * 1024 * 1024) return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 2048 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", 0.85));
+    if (!blob || blob.size >= file.size) return file;
+    const name = file.name.replace(/\.[^.]+$/, "") + ".jpg";
+    return new File([blob], name, { type: "image/jpeg" });
+  } catch {
+    return file;
+  }
+}
+
+/** Puts the file in storage and returns the ticket to send with the message. */
+async function uploadMessageFile(classId: string, thread: string | undefined, file: File): Promise<string> {
+  let res: Response;
+  try {
+    res = await fetch("/api/messages/upload-url", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ classId, thread, fileName: file.name, mimeType: file.type, size: file.size }),
+    });
+  } catch {
+    throw new Error("Mất kết nối mạng. Tệp chưa được gửi, thử lại nhé.");
+  }
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.error || "Không chuẩn bị được tệp để gửi.");
+
+  if (json.mode === "direct") {
+    const put = await fetch(json.signedUrl, {
+      method: "PUT",
+      headers: { "Content-Type": json.contentType, "x-upsert": "false" },
+      body: file,
+    }).catch(() => null);
+    if (!put?.ok) throw new Error("Tải tệp lên không được, kiểm tra mạng rồi thử lại.");
+    return json.ticket;
+  }
+
+  const fd = new FormData();
+  fd.append("classId", classId);
+  if (thread) fd.append("thread", thread);
+  fd.append("file", file);
+  const up = await fetch("/api/messages/upload", { method: "POST", body: fd }).catch(() => null);
+  const upJson = await up?.json().catch(() => ({}));
+  if (!up?.ok) throw new Error(upJson?.error || "Tải tệp lên không được, thử lại.");
+  return upJson.ticket;
+}
+
+function Attachment({ m, mine, onLoad }: { m: Message; mine: boolean; onLoad?: () => void }) {
+  const href = `/api/messages/files/${encodeURIComponent(m.id)}`;
+  if (m.file_mime && INLINE_IMAGES.includes(m.file_mime)) {
+    return (
+      <a href={href} target="_blank" rel="noopener" className="block" aria-label={`Mở ảnh ${m.file_name ?? ""}`}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={href}
+          alt={m.file_name ?? "Ảnh"}
+          loading="lazy"
+          onLoad={onLoad}
+          className="max-h-72 w-auto max-w-full rounded-xl border border-[#dce8f8] bg-[#eef5ff] object-contain"
+        />
+      </a>
+    );
+  }
+  return (
+    <a
+      href={`${href}?download=1`}
+      className={`flex min-w-0 items-center gap-2.5 rounded-xl px-3 py-2.5 no-underline ${
+        mine ? "bg-white/10 text-white hover:bg-white/15" : "bg-[#f3f8ff] text-[#10243f] hover:bg-[#e8f1ff]"
+      }`}
+    >
+      <FileText className="h-5 w-5 shrink-0" />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-bold">{m.file_name}</span>
+        {m.file_size != null && (
+          <span className={`block text-[12px] ${mine ? "text-white/80" : "text-[#5c7494]"}`}>
+            {formatSize(m.file_size)}
+          </span>
+        )}
+      </span>
+      <Download className="h-4 w-4 shrink-0" aria-label="Tải về" />
+    </a>
+  );
+}
+
 /* ---------- conversation ---------- */
 
 function Conversation({
@@ -162,16 +280,28 @@ function Conversation({
   onDelete: (m: Message) => void;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
+  const atBottom = useRef(true);
   const lastId = messages?.[messages.length - 1]?.id;
 
   useLayoutEffect(() => {
     const el = scroller.current;
     if (el) el.scrollTop = el.scrollHeight;
+    atBottom.current = true;
   }, [lastId]);
+
+  // Pictures arrive after the text; keep the newest message in view if the reader was there.
+  const keepAtBottom = useCallback(() => {
+    const el = scroller.current;
+    if (el && atBottom.current) el.scrollTop = el.scrollHeight;
+  }, []);
 
   return (
     <div
       ref={scroller}
+      onScroll={(e) => {
+        const el = e.currentTarget;
+        atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+      }}
       className="flex-1 overflow-y-auto overscroll-contain px-3 py-4 sm:px-5 space-y-1"
       aria-live="polite"
     >
@@ -231,17 +361,31 @@ function Conversation({
                       <Megaphone className="h-3 w-3" /> Gửi cả lớp
                     </span>
                   )}
-                  <div
-                    className={`whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-[15px] leading-relaxed ${
-                      mine
-                        ? "bg-[#10243f] text-white rounded-br-md"
-                        : toClass
-                        ? "bg-amber-50 text-[#10243f] border border-amber-200 rounded-bl-md"
-                        : "bg-white text-[#10243f] border border-[#dce8f8] rounded-bl-md"
-                    }`}
-                  >
-                    <Linkified text={m.body} light={mine} />
-                  </div>
+                  {m.file_name && m.file_mime && INLINE_IMAGES.includes(m.file_mime) && (
+                    <div className={m.body ? "mb-1" : undefined}>
+                      <Attachment m={m} mine={mine} onLoad={keepAtBottom} />
+                    </div>
+                  )}
+                  {(m.body || (m.file_name && !INLINE_IMAGES.includes(m.file_mime ?? ""))) && (
+                    <div
+                      className={`max-w-full whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-[15px] leading-relaxed ${
+                        mine
+                          ? "bg-[#10243f] text-white rounded-br-md"
+                          : toClass
+                          ? "bg-amber-50 text-[#10243f] border border-amber-200 rounded-bl-md"
+                          : "bg-white text-[#10243f] border border-[#dce8f8] rounded-bl-md"
+                      } ${m.file_name && !INLINE_IMAGES.includes(m.file_mime ?? "") ? "space-y-1.5 px-2 py-2" : ""}`}
+                    >
+                      {m.file_name && !INLINE_IMAGES.includes(m.file_mime ?? "") && (
+                        <Attachment m={m} mine={mine} />
+                      )}
+                      {m.body && (
+                        <p className={m.file_name ? "px-1.5" : undefined}>
+                          <Linkified text={m.body} light={mine} />
+                        </p>
+                      )}
+                    </div>
+                  )}
                   <span className="mt-0.5 px-1 text-[12px] text-[#5c7494]">
                     {formatTime(m.created_at)}
                   </span>
@@ -261,12 +405,16 @@ function Composer({
   disabled,
 }: {
   placeholder: string;
-  onSend: (body: string) => Promise<boolean>;
+  onSend: (body: string, file: File | null) => Promise<boolean>;
   disabled?: boolean;
 }) {
   const [text, setText] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [fileError, setFileError] = useState("");
   const [sending, setSending] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
 
   useLayoutEffect(() => {
     const el = area.current;
@@ -275,14 +423,36 @@ function Composer({
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   }, [text]);
 
+  useEffect(() => {
+    if (!file || !file.type.startsWith("image/")) {
+      setPreview(null);
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  async function choose(f: File | null | undefined) {
+    setFileError("");
+    if (!f) return;
+    const ready = await shrinkImage(f);
+    if (ready.size > MAX_FILE_BYTES) {
+      setFileError("Tệp lớn hơn 25MB, không gửi được.");
+      return;
+    }
+    setFile(ready);
+  }
+
   async function submit() {
     const body = text.trim();
-    if (!body || sending) return;
+    if ((!body && !file) || sending) return;
     setSending(true);
-    const ok = await onSend(body);
+    const ok = await onSend(body, file);
     setSending(false);
     if (ok) {
       setText("");
+      setFile(null);
       area.current?.focus();
     }
   }
@@ -293,54 +463,127 @@ function Composer({
         e.preventDefault();
         submit();
       }}
-      className="flex items-end gap-2 border-t border-[#e5eefb] bg-[#f8fbff] p-2.5 sm:p-3"
+      className="border-t border-[#e5eefb] bg-[#f8fbff] p-2.5 sm:p-3"
     >
-      <label className="sr-only" htmlFor="message-input">
-        {placeholder}
-      </label>
-      <textarea
-        id="message-input"
-        ref={area}
-        rows={1}
-        value={text}
-        maxLength={2000}
-        disabled={disabled}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          // Enter sends on a keyboard; on phones Enter adds a line and the button sends.
-          const fine = window.matchMedia("(pointer: fine)").matches;
-          if (e.key === "Enter" && !e.shiftKey && fine && !e.nativeEvent.isComposing) {
-            e.preventDefault();
-            submit();
-          }
-        }}
-        placeholder={placeholder}
-        className="pill-input min-h-11 flex-1 resize-none rounded-2xl px-3.5 py-2.5 text-[15px] leading-snug"
-      />
-      <button
-        type="submit"
-        disabled={disabled || sending || !text.trim()}
-        aria-label="Gửi"
-        className="btn-tangerine flex h-11 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-extrabold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        <Send className="h-4 w-4" />
-        <span className="hidden sm:inline">{sending ? "Đang gửi…" : "Gửi"}</span>
-      </button>
+      {(file || fileError) && (
+        <div className="mb-2 flex items-center gap-2.5 rounded-2xl border border-[#dce8f8] bg-white p-2">
+          {file && preview ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={preview} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" />
+          ) : file ? (
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-[#eef5ff] text-[#256fe5]">
+              <FileText className="h-5 w-5" />
+            </span>
+          ) : null}
+          <span className="min-w-0 flex-1">
+            {file && (
+              <>
+                <span className="block truncate text-sm font-bold text-[#10243f]">{file.name}</span>
+                <span className="block text-[12px] text-[#5c7494]">
+                  {sending ? "Đang gửi…" : formatSize(file.size)}
+                </span>
+              </>
+            )}
+            {fileError && <span className="block text-[13px] font-bold text-red-600">{fileError}</span>}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setFile(null);
+              setFileError("");
+            }}
+            disabled={sending}
+            aria-label="Bỏ tệp đính kèm"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#4b6584] hover:bg-[#eef5ff] cursor-pointer disabled:opacity-50"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+      <div className="flex items-end gap-2">
+        <input
+          ref={picker}
+          type="file"
+          accept={FILE_ACCEPT}
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={(e) => {
+            choose(e.target.files?.[0]);
+            e.target.value = "";
+          }}
+        />
+        <button
+          type="button"
+          onClick={() => picker.current?.click()}
+          disabled={disabled || sending}
+          aria-label="Đính kèm ảnh hoặc tệp"
+          title="Đính kèm ảnh hoặc tệp"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#dce8f8] bg-white text-[#355464] hover:bg-[#eef5ff] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          <Paperclip className="h-5 w-5" />
+        </button>
+        <label className="sr-only" htmlFor="message-input">
+          {placeholder}
+        </label>
+        <textarea
+          id="message-input"
+          ref={area}
+          rows={1}
+          value={text}
+          maxLength={2000}
+          disabled={disabled}
+          onChange={(e) => setText(e.target.value)}
+          onPaste={(e) => {
+            const pasted = e.clipboardData.files?.[0];
+            if (pasted && pasted.type.startsWith("image/")) {
+              e.preventDefault();
+              choose(pasted);
+            }
+          }}
+          onKeyDown={(e) => {
+            // Enter sends on a keyboard; on phones Enter adds a line and the button sends.
+            const fine = window.matchMedia("(pointer: fine)").matches;
+            if (e.key === "Enter" && !e.shiftKey && fine && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              submit();
+            }
+          }}
+          placeholder={placeholder}
+          className="pill-input min-h-11 min-w-0 flex-1 resize-none rounded-2xl px-3.5 py-2.5 text-[15px] leading-snug"
+        />
+        <button
+          type="submit"
+          disabled={disabled || sending || (!text.trim() && !file)}
+          aria-label="Gửi"
+          className="btn-tangerine flex h-11 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-extrabold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          <Send className="h-4 w-4" />
+          <span className="hidden sm:inline">{sending ? "Đang gửi…" : "Gửi"}</span>
+        </button>
+      </div>
     </form>
   );
 }
 
-async function postMessage(payload: {
-  classId: string;
-  thread?: string;
-  body: string;
-}): Promise<{ message?: Message; error?: string }> {
+async function postMessage(
+  payload: { classId: string; thread?: string; body: string },
+  file: File | null
+): Promise<{ message?: Message; error?: string }> {
+  let ticket: string | undefined;
+  if (file) {
+    try {
+      ticket = await uploadMessageFile(payload.classId, payload.thread, file);
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : "Không gửi được tệp." };
+    }
+  }
   let res: Response;
   try {
     res = await fetch("/api/messages", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...payload, file: ticket }),
     });
   } catch {
     return { error: "Mất kết nối mạng. Tin chưa được gửi, thử lại nhé." };
@@ -469,9 +712,9 @@ export function StudentMessagesView({ meId }: { meId: string }) {
           <Composer
             placeholder="Nhắn cho thầy cô…"
             disabled={!classId}
-            onSend={async (body) => {
+            onSend={async (body, file) => {
               setError("");
-              const r = await postMessage({ classId, body });
+              const r = await postMessage({ classId, body }, file);
               if (r.error || !r.message) {
                 setError(r.error || "Không gửi được.");
                 return false;
@@ -730,10 +973,10 @@ export function TeacherMessagesView({ meId }: { meId: string }) {
                 {error && <p className="px-4 pb-1 text-xs font-bold text-red-600">{error}</p>}
                 <Composer
                   placeholder={isClassThread ? "Thông báo cho cả lớp…" : "Nhắn riêng cho em…"}
-                  onSend={async (body) => {
+                  onSend={async (body, file) => {
                     if (!classId || !thread) return false;
                     setError("");
-                    const r = await postMessage({ classId, thread, body });
+                    const r = await postMessage({ classId, thread, body }, file);
                     if (r.error || !r.message) {
                       setError(r.error || "Không gửi được.");
                       return false;

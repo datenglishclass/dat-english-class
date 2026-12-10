@@ -105,6 +105,7 @@ export const APP_TABLES = [
   "student_streaks",
   "login_attempts",
   "messages",
+  "message_files",
   "message_reads",
   "push_subscriptions",
   "notify_log",
@@ -283,6 +284,15 @@ const SCHEMA_STATEMENTS: string[] = [
     body TEXT NOT NULL,
     created_at TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS message_files (
+    message_id TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    class_id TEXT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+    original_name TEXT NOT NULL,
+    mime_type TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL,
+    storage_key TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS message_reads (
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     class_id TEXT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
@@ -303,6 +313,7 @@ const SCHEMA_STATEMENTS: string[] = [
     created_at TEXT NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS idx_messages_thread ON messages(class_id, student_id, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_message_files_class ON message_files(class_id)`,
   `CREATE INDEX IF NOT EXISTS idx_push_user ON push_subscriptions(user_id)`,
   `CREATE INDEX IF NOT EXISTS idx_classes_teacher ON classes(teacher_id)`,
   `CREATE INDEX IF NOT EXISTS idx_enrollments_student ON class_enrollments(student_id)`,

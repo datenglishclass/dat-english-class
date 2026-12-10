@@ -18,7 +18,54 @@ export type MessageRow = {
   sender_color: string;
   body: string;
   created_at: string;
+  file_name: string | null;
+  file_mime: string | null;
+  file_size: number | null;
 };
+
+/** Images the bubble may show inline; everything else is a download chip. */
+export const INLINE_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+
+/** Text used where only one line fits (thread list, notification). */
+export function messagePreview(m: { body: string; file_name?: string | null; file_mime?: string | null }): string {
+  if (m.body) return m.body;
+  if (!m.file_name) return "";
+  return m.file_mime?.startsWith("image/") ? "Đã gửi một ảnh" : `Đã gửi tệp ${m.file_name}`;
+}
+
+/** SQL for the same preview, for a messages row aliased m joined to message_files f. */
+export const PREVIEW_SQL = `CASE WHEN m.body <> '' THEN m.body
+  WHEN f.mime_type LIKE 'image/%' THEN 'Đã gửi một ảnh'
+  WHEN f.original_name IS NOT NULL THEN 'Đã gửi tệp ' || f.original_name
+  ELSE '' END`;
+
+/**
+ * Which thread a message goes to. Students always write into their own
+ * thread; teachers name "class" or an enrolled student.
+ */
+export async function resolveTarget(
+  user: SessionUser,
+  classId: string,
+  thread: string | undefined
+): Promise<{ studentId: string | null } | { error: string; status: number }> {
+  if (!(await canUseClass(user, classId))) {
+    return { error: "Không có quyền nhắn trong lớp này.", status: 403 };
+  }
+  if (user.role === "student") return { studentId: user.id };
+  const t = thread || CLASS_THREAD;
+  if (t === CLASS_THREAD) return { studentId: null };
+  const enrolled = await queryOne(
+    "SELECT id FROM class_enrollments WHERE class_id = ? AND student_id = ?",
+    [classId, t]
+  );
+  if (!enrolled) return { error: "Học sinh không ở lớp này.", status: 404 };
+  return { studentId: t };
+}
+
+/** Binds an upload ticket to one class thread. */
+export function uploadScope(classId: string, studentId: string | null): string {
+  return `msg:${classId}:${studentId ?? CLASS_THREAD}`;
+}
 
 export async function canUseClass(user: SessionUser, classId: string): Promise<boolean> {
   if (user.role === "teacher") return assertTeacherOwnsClass(user.id, classId);
@@ -34,8 +81,10 @@ export async function markRead(userId: string, classId: string, threadId: string
 }
 
 const SELECT_MESSAGES = `SELECT m.id, m.class_id, m.student_id, m.sender_id, m.body, m.created_at,
-         u.name AS sender_name, u.role AS sender_role, u.avatar_color AS sender_color
-  FROM messages m JOIN users u ON u.id = m.sender_id`;
+         u.name AS sender_name, u.role AS sender_role, u.avatar_color AS sender_color,
+         f.original_name AS file_name, f.mime_type AS file_mime, f.size_bytes AS file_size
+  FROM messages m JOIN users u ON u.id = m.sender_id
+  LEFT JOIN message_files f ON f.message_id = m.id`;
 
 /** Newest 200, returned oldest-first for display. */
 export async function listThread(
@@ -58,7 +107,9 @@ export async function listThread(
     `${SELECT_MESSAGES} WHERE ${where} ORDER BY m.created_at DESC LIMIT 200`,
     params
   );
-  return rows.reverse();
+  return rows
+    .map((r) => ({ ...r, file_size: r.file_size == null ? null : Number(r.file_size) }))
+    .reverse();
 }
 
 export async function unreadCount(user: SessionUser): Promise<number> {
