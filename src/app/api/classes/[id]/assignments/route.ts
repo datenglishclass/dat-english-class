@@ -6,6 +6,7 @@ import { assertTeacherOwnsClass, getCurrentUser } from "@/lib/auth";
 import { execute, queryAll, queryOne } from "@/lib/db";
 import { notifyEach } from "@/lib/push";
 import { formatDueVi } from "@/lib/reminders";
+import { autoDocTitle, docUrlSchema, studentDocUrl as docUrlFor } from "@/lib/assignment-doc";
 
 const createAssignmentSchema = z.object({
   title: z.string().min(2),
@@ -16,27 +17,10 @@ const createAssignmentSchema = z.object({
   classLessonId: z.string().nullable().optional(),
   studentId: z.string().nullable().optional(),
   studentIds: z.array(z.string()).optional(),
-  templateDocUrl: z.string().optional().default(""),
+  templateDocUrl: docUrlSchema.optional().default(""),
   templateDocTitle: z.string().optional().default(""),
   makeCopyPerStudent: z.boolean().optional().default(false),
 });
-
-function buildStudentCopyUrl(
-  templateUrl: string,
-  studentName: string,
-  assignmentTitle: string
-): string {
-  const trimmed = templateUrl.trim();
-  if (!trimmed) return "";
-  const copyTitle = encodeURIComponent(`${studentName} - ${assignmentTitle}`);
-  const gdocMatch = /^(https:\/\/docs\.google\.com\/document\/d\/[a-zA-Z0-9_-]+)/.exec(
-    trimmed
-  );
-  if (gdocMatch) {
-    return `${gdocMatch[1]}/copy?title=${copyTitle}`;
-  }
-  return trimmed;
-}
 
 export async function POST(
   req: Request,
@@ -73,7 +57,7 @@ export async function POST(
   const templateDocUrl = parsed.data.templateDocUrl.trim();
   const templateDocTitle =
     parsed.data.templateDocTitle.trim() ||
-    (templateDocUrl ? `${parsed.data.title.trim()} (Google Docs)` : "");
+    (templateDocUrl ? autoDocTitle(parsed.data.title.trim()) : "");
   const makeCopy = Boolean(parsed.data.makeCopyPerStudent && templateDocUrl);
 
   await execute(
@@ -129,9 +113,7 @@ export async function POST(
   const pushes: Parameters<typeof notifyEach>[0] = [];
   for (const s of targetStudents) {
     const saId = `sa-${crypto.randomUUID().slice(0, 8)}`;
-    const studentDocUrl = makeCopy
-      ? buildStudentCopyUrl(templateDocUrl, s.name, parsed.data.title.trim())
-      : templateDocUrl;
+    const studentDocUrl = docUrlFor(templateDocUrl, makeCopy, s.name, parsed.data.title.trim());
     await execute(
       `INSERT INTO student_assignments (id, assignment_id, student_id, class_id, status, student_doc_url, updated_at)
        VALUES (?, ?, ?, ?, 'not_submitted', ?, ?)

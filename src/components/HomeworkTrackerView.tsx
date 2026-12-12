@@ -469,7 +469,12 @@ export function HomeworkTrackerView() {
                                 setAssignments((list) =>
                                   list.map((a) =>
                                     a.id === hw.id
-                                      ? { ...a, title: saved.title, due_date: saved.dueDate }
+                                      ? {
+                                          ...a,
+                                          title: saved.title,
+                                          due_date: saved.dueDate,
+                                          part_or_task: saved.partOrTask,
+                                        }
                                       : a
                                   )
                                 )

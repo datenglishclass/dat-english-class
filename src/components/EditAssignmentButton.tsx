@@ -4,8 +4,8 @@ import { useId, useRef, useState } from "react";
 import { Pencil } from "lucide-react";
 
 /**
- * Fixes an assignment already given: title, prompt, deadline. What students
- * handed in stays as it is. The form is a native <dialog>, so focus stays
+ * Fixes an assignment already given: title, prompt, Part/Task, deadline and the
+ * Google Docs link. What students handed in stays as it is. The form is a native <dialog>, so focus stays
  * inside and Esc closes it.
  */
 export function EditAssignmentButton({
@@ -15,7 +15,11 @@ export function EditAssignmentButton({
 }: {
   assignmentId: string;
   title: string;
-  onSaved: (saved: { title: string; dueDate: string | null }) => void | Promise<void>;
+  onSaved: (saved: {
+    title: string;
+    dueDate: string | null;
+    partOrTask: string;
+  }) => void | Promise<void>;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const id = useId();
@@ -23,7 +27,17 @@ export function EditAssignmentButton({
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
-  const [form, setForm] = useState({ title: "", prompt: "", dueDate: "", notify: false });
+  const [form, setForm] = useState({
+    title: "",
+    prompt: "",
+    dueDate: "",
+    partOrTask: "",
+    docUrl: "",
+    docTitle: "",
+    makeCopy: true,
+    notify: false,
+  });
+  const [partOptions, setPartOptions] = useState<string[]>([]);
 
   async function open() {
     setOpening(true);
@@ -42,8 +56,13 @@ export function EditAssignmentButton({
       title: json.title,
       prompt: json.prompt,
       dueDate: json.dueDate ?? "",
+      partOrTask: json.partOrTask,
+      docUrl: json.docUrl,
+      docTitle: json.docTitle,
+      makeCopy: json.makeCopy,
       notify: false,
     });
+    setPartOptions(json.partOptions);
     dialogRef.current?.showModal();
   }
 
@@ -63,7 +82,7 @@ export function EditAssignmentButton({
       return;
     }
     dialogRef.current?.close();
-    await onSaved({ title: json.title, dueDate: json.dueDate });
+    await onSaved({ title: json.title, dueDate: json.dueDate, partOrTask: json.partOrTask });
   }
 
   const label = "mb-1.5 block text-sm font-bold text-[#163242]";
@@ -129,18 +148,82 @@ export function EditAssignmentButton({
               className={`${input} leading-relaxed`}
             />
           </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor={`${id}-part`} className={label}>
+                Part / Task
+              </label>
+              <select
+                id={`${id}-part`}
+                value={form.partOrTask}
+                onChange={(e) => setForm({ ...form, partOrTask: e.target.value })}
+                className={`${input} bg-white`}
+              >
+                {partOptions.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor={`${id}-due`} className={label}>
+                Hạn nộp <span className="font-medium text-[#527182]">(không bắt buộc)</span>
+              </label>
+              <input
+                id={`${id}-due`}
+                type="date"
+                value={form.dueDate}
+                onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
+                className={input}
+              />
+            </div>
+          </div>
           <div>
-            <label htmlFor={`${id}-due`} className={label}>
-              Hạn nộp <span className="font-medium text-[#527182]">(để trống nếu không có hạn)</span>
+            <label htmlFor={`${id}-doc`} className={label}>
+              Link Google Docs{" "}
+              <span className="font-medium text-[#527182]">(không bắt buộc)</span>
             </label>
             <input
-              id={`${id}-due`}
-              type="date"
-              value={form.dueDate}
-              onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
+              id={`${id}-doc`}
+              type="url"
+              value={form.docUrl}
+              onChange={(e) => setForm({ ...form, docUrl: e.target.value })}
+              placeholder="https://docs.google.com/document/d/..."
               className={input}
             />
           </div>
+          {form.docUrl.trim() && (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor={`${id}-mode`} className={label}>
+                  Học sinh nhận
+                </label>
+                <select
+                  id={`${id}-mode`}
+                  value={form.makeCopy ? "copy" : "view"}
+                  onChange={(e) => setForm({ ...form, makeCopy: e.target.value === "copy" })}
+                  className={`${input} bg-white`}
+                >
+                  <option value="copy">Bản sao riêng mỗi em</option>
+                  <option value="view">Chung một tệp để xem</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor={`${id}-docname`} className={label}>
+                  Tên hiển thị của tệp
+                </label>
+                <input
+                  id={`${id}-docname`}
+                  maxLength={200}
+                  value={form.docTitle}
+                  onChange={(e) => setForm({ ...form, docTitle: e.target.value })}
+                  placeholder="Tự lấy theo tiêu đề"
+                  className={input}
+                />
+              </div>
+            </div>
+          )}
           <label className="flex min-h-11 items-center gap-3 text-sm font-semibold text-[#163242] cursor-pointer">
             <input
               type="checkbox"

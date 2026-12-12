@@ -4,8 +4,14 @@ import { ensureBootstrapped } from "@/lib/bootstrap";
 import { assertTeacherOwnsClass, getCurrentUser } from "@/lib/auth";
 import { notifyEach } from "@/lib/push";
 import { formatDueVi } from "@/lib/reminders";
+import { autoDocTitle, docUrlSchema, studentDocUrl } from "@/lib/assignment-doc";
 import { execute, queryAll, queryOne } from "@/lib/db";
 import { deletePrivateFiles } from "@/lib/storage";
+
+const PARTS: Record<string, string[]> = {
+  speaking: ["Part 1", "Part 2", "Part 3"],
+  writing: ["Task 1", "Task 2"],
+};
 
 const patchSchema = z.object({
   title: z.string().trim().min(2).max(200),
@@ -15,6 +21,11 @@ const patchSchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .nullable(),
   notify: z.boolean().default(false),
+  // Optional, so a page opened before these existed can still save.
+  partOrTask: z.string().optional(),
+  docUrl: docUrlSchema.optional(),
+  docTitle: z.string().trim().max(200).optional(),
+  makeCopy: z.boolean().optional(),
 });
 
 type AssignmentRow = {
@@ -23,6 +34,11 @@ type AssignmentRow = {
   title: string;
   prompt: string;
   due_date: string | null;
+  skill: string;
+  part_or_task: string;
+  template_doc_url: string;
+  template_doc_title: string;
+  make_copy_per_student: number;
 };
 
 async function loadForTeacher(id: string): Promise<AssignmentRow | NextResponse> {
@@ -32,7 +48,9 @@ async function loadForTeacher(id: string): Promise<AssignmentRow | NextResponse>
     return NextResponse.json({ error: "Không có quyền sửa bài tập." }, { status: 403 });
   }
   const row = await queryOne<AssignmentRow>(
-    "SELECT id, class_id, title, prompt, due_date FROM assignments WHERE id = ?",
+    `SELECT id, class_id, title, prompt, due_date, skill, part_or_task,
+            template_doc_url, template_doc_title, make_copy_per_student
+     FROM assignments WHERE id = ?`,
     [id]
   );
   if (!row) {
@@ -51,27 +69,78 @@ export async function GET(_req: Request, context: { params: Promise<{ id: string
     title: row.title,
     prompt: row.prompt,
     dueDate: row.due_date?.slice(0, 10) ?? null,
+    partOrTask: row.part_or_task,
+    // Keep an unusual older value selectable.
+    partOptions: [...new Set([...(PARTS[row.skill] ?? []), row.part_or_task])].filter(Boolean),
+    docUrl: row.template_doc_url,
+    // Empty = the name follows the assignment title.
+    docTitle: row.template_doc_title === autoDocTitle(row.title) ? "" : row.template_doc_title,
+    // New links default to "a copy each" for Writing, as when giving the assignment.
+    makeCopy: row.template_doc_url
+      ? Number(row.make_copy_per_student) === 1
+      : row.skill === "writing",
   });
 }
 
-/** Fix the title, prompt or deadline. Submissions and feedback are untouched. */
+/** Fix what was given. Submissions and feedback are untouched. */
 export async function PATCH(req: Request, context: { params: Promise<{ id: string }> }) {
   const row = await loadForTeacher((await context.params).id);
   if (row instanceof NextResponse) return row;
   const parsed = patchSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
+    const badLink = parsed.error.issues.some((i) => i.path[0] === "docUrl");
     return NextResponse.json(
-      { error: "Cần có tiêu đề, đề bài và hạn nộp đúng dạng ngày." },
+      {
+        error: badLink
+          ? "Link Google Docs phải là một địa chỉ web đầy đủ, bắt đầu bằng https://"
+          : "Cần có tiêu đề, đề bài và hạn nộp đúng dạng ngày.",
+      },
       { status: 400 }
     );
   }
   const { title, prompt, dueDate, notify } = parsed.data;
-  await execute("UPDATE assignments SET title = ?, prompt = ?, due_date = ? WHERE id = ?", [
-    title,
-    prompt,
-    dueDate,
-    row.id,
-  ]);
+  const partOrTask = parsed.data.partOrTask ?? row.part_or_task;
+  if (partOrTask !== row.part_or_task && !PARTS[row.skill]?.includes(partOrTask)) {
+    return NextResponse.json({ error: "Part/Task không hợp với kỹ năng của bài." }, { status: 400 });
+  }
+  const docUrl = parsed.data.docUrl ?? row.template_doc_url;
+  const makeCopy =
+    docUrl !== "" && (parsed.data.makeCopy ?? Number(row.make_copy_per_student) === 1);
+  const oldDocTitle =
+    row.template_doc_title === autoDocTitle(row.title) ? "" : row.template_doc_title;
+  const docTitle = docUrl
+    ? (parsed.data.docTitle ?? oldDocTitle) || autoDocTitle(title)
+    : "";
+
+  await execute(
+    `UPDATE assignments
+     SET title = ?, prompt = ?, due_date = ?, part_or_task = ?,
+         template_doc_url = ?, template_doc_title = ?, make_copy_per_student = ?
+     WHERE id = ?`,
+    [title, prompt, dueDate, partOrTask, docUrl, docTitle, makeCopy ? 1 : 0, row.id]
+  );
+
+  // Each student's link is built from the template and the title. The link a
+  // student handed in lives on their submission, so it is not affected.
+  const linksChanged =
+    docUrl !== row.template_doc_url ||
+    (docUrl !== "" &&
+      (title !== row.title || makeCopy !== (Number(row.make_copy_per_student) === 1)));
+  const students = !linksChanged ? [] : await queryAll<{
+    id: string;
+    name: string;
+    student_doc_url: string;
+  }>(
+    `SELECT sa.id, u.name, sa.student_doc_url FROM student_assignments sa
+     JOIN users u ON u.id = sa.student_id WHERE sa.assignment_id = ?`,
+    [row.id]
+  );
+  for (const s of students) {
+    const url = studentDocUrl(docUrl, makeCopy, s.name, title);
+    if (url !== s.student_doc_url) {
+      await execute("UPDATE student_assignments SET student_doc_url = ? WHERE id = ?", [url, s.id]);
+    }
+  }
 
   if (notify) {
     const waiting = await queryAll<{ id: string; student_id: string }>(
@@ -93,7 +162,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
       }))
     );
   }
-  return NextResponse.json({ ok: true, title, dueDate });
+  return NextResponse.json({ ok: true, title, dueDate, partOrTask });
 }
 
 /**
