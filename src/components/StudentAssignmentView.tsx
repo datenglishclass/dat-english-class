@@ -192,11 +192,10 @@ export function StudentAssignmentView({
           <Lock className="h-6 w-6" />
         </span>
         <h1 className="text-lg font-extrabold text-[#163242]">
-          Không có quyền truy cập
+          Không mở được bài này
         </h1>
         <p className="text-xs text-[#527182]">
-          Bài tập hoặc tài liệu này thuộc về học sinh khác và được bảo vệ ở máy
-          chủ.
+          Thầy cô có thể đã xóa bài tập này, hoặc đây không phải bài của em.
         </p>
         <Link
           href="/student"

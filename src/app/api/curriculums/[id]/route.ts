@@ -57,6 +57,31 @@ export async function GET(
   return NextResponse.json({ curriculum, lessons, linkedClasses });
 }
 
+/** Delete a curriculum. Refused while any class still follows it. */
+export async function DELETE(
+  _req: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  await ensureBootstrapped();
+  const user = await getCurrentUser();
+  if (!user || user.role !== "teacher") {
+    return NextResponse.json({ error: "Không có quyền xóa giáo trình." }, { status: 403 });
+  }
+  const { id } = await context.params;
+  const classes = await queryAll<{ name: string }>(
+    "SELECT name FROM classes WHERE curriculum_id = ? ORDER BY name",
+    [id]
+  );
+  if (classes.length > 0) {
+    return NextResponse.json(
+      { error: `Giáo trình đang được dùng ở lớp: ${classes.map((c) => c.name).join(", ")}.` },
+      { status: 409 }
+    );
+  }
+  await execute("DELETE FROM curriculums WHERE id = ?", [id]);
+  return NextResponse.json({ ok: true });
+}
+
 export async function PATCH(
   req: Request,
   context: { params: Promise<{ id: string }> }

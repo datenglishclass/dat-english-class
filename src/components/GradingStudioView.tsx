@@ -378,6 +378,23 @@ export function GradingStudioView({
     }
   }
 
+  if (!loading && !data) {
+    return (
+      <div className="card-soft mx-auto max-w-lg space-y-3 p-8 text-center">
+        <h1 className="text-lg font-extrabold text-[#163242]">Không mở được bài này</h1>
+        <p className="text-sm text-[#527182]">
+          Bài tập có thể đã được xóa, hoặc mạng đang lỗi.
+        </p>
+        <a
+          href="/teacher/homework"
+          className="btn-mint inline-flex min-h-11 items-center rounded-full px-5 text-sm font-extrabold"
+        >
+          Về trang Bài tập
+        </a>
+      </div>
+    );
+  }
+
   if (loading || !data) {
     return (
       <div className="space-y-4">

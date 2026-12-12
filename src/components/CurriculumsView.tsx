@@ -13,6 +13,7 @@ import {
   Upload,
 } from "lucide-react";
 import { SkillBadge } from "./StatusBadge";
+import { askConfirm } from "./ConfirmDialog";
 
 interface CurriculumSummary {
   id: string;
@@ -155,6 +156,8 @@ export function CurriculumsView() {
   const [previewLessons, setPreviewLessons] = useState<DraftLesson[]>([]);
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   async function loadList() {
     const res = await fetch("/api/curriculums", { cache: "no-store" });
@@ -267,6 +270,34 @@ export function CurriculumsView() {
       await loadList();
       await loadDetail(selectedDetail.curriculum.id);
     }
+  }
+
+  async function handleDeleteCurriculum() {
+    if (!selectedDetail) return;
+    const { id, name } = selectedDetail.curriculum;
+    setStatusMsg("");
+    setDeleteError("");
+    const ok = await askConfirm({
+      tone: "danger",
+      title: `Xóa giáo trình "${name}"?`,
+      message: `${selectedDetail.lessons.length} buổi học trong giáo trình sẽ bị xóa. Không khôi phục được.`,
+      confirmLabel: "Xóa giáo trình",
+    });
+    if (!ok) return;
+    setDeleting(true);
+    const res = await fetch(`/api/curriculums/${id}`, { method: "DELETE" }).catch(() => null);
+    setDeleting(false);
+    if (!res?.ok) {
+      const json = await res?.json().catch(() => null);
+      setDeleteError(json?.error || "Chưa xóa được. Kiểm tra mạng rồi thử lại.");
+      return;
+    }
+    const rest = curriculums.filter((c) => c.id !== id);
+    setCurriculums(rest);
+    setSelectedDetail(null);
+    setSelectedId(rest[0]?.id ?? null);
+    setStatusMsg(`Đã xóa giáo trình "${name}".`);
+    window.scrollTo({ top: 0 });
   }
 
   return (
@@ -502,7 +533,10 @@ export function CurriculumsView() {
               <button
                 key={c.id}
                 type="button"
-                onClick={() => setSelectedId(c.id)}
+                onClick={() => {
+                  setDeleteError("");
+                  setSelectedId(c.id);
+                }}
                 className={`w-full text-left card-soft p-4 transition cursor-pointer ${
                   selectedId === c.id
                     ? "border-2 border-[#2ec4b6] bg-[#f4fbfb]"
@@ -553,17 +587,40 @@ export function CurriculumsView() {
                         ? selectedDetail.linkedClasses.map((c) => c.name).join(", ")
                         : "Chưa gắn lớp nào"}
                     </p>
+                    {selectedDetail.linkedClasses.length > 0 && (
+                      <p className="mt-1 text-xs text-[#527182]">
+                        Đang có lớp dùng nên chưa xóa được giáo trình này.
+                      </p>
+                    )}
+                    {deleteError && (
+                      <p role="alert" className="mt-1 text-xs font-bold text-red-700">
+                        {deleteError}
+                      </p>
+                    )}
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={handleSaveTemplateEdits}
-                    className="btn-tangerine inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-extrabold cursor-pointer"
-                  >
-                    <Save className="h-3.5 w-3.5" />
-                    {saving ? "Đang lưu..." : "Lưu thay đổi mẫu"}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {selectedDetail.linkedClasses.length === 0 && (
+                      <button
+                        type="button"
+                        disabled={deleting || saving}
+                        onClick={handleDeleteCurriculum}
+                        className="inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 rounded-full border border-red-200 bg-white px-3.5 text-xs font-bold text-red-700 transition hover:border-red-400 hover:bg-red-50 disabled:opacity-60 cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        {deleting ? "Đang xóa…" : "Xóa giáo trình"}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={saving || deleting}
+                      onClick={handleSaveTemplateEdits}
+                      className="btn-tangerine inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 rounded-full px-4 text-xs font-extrabold cursor-pointer"
+                    >
+                      <Save className="h-3.5 w-3.5" />
+                      {saving ? "Đang lưu..." : "Lưu thay đổi mẫu"}
+                    </button>
+                  </div>
                 </div>
 
                 <div className="rounded-2xl bg-[#f1fafa] border border-[#cdeaea] px-4 py-2.5 text-xs text-[#355464]">
@@ -676,7 +733,9 @@ export function CurriculumsView() {
               </div>
             ) : (
               <div className="card-soft p-8 text-center text-sm text-[#527182]">
-                Chọn một giáo trình ở bên trái để xem chi tiết.
+                {curriculums.length > 0
+                  ? "Chọn một giáo trình để xem chi tiết."
+                  : 'Chưa có giáo trình nào. Bấm "Nhập giáo trình mới" để thêm.'}
               </div>
             )}
           </div>

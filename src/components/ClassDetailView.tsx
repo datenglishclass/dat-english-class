@@ -30,6 +30,7 @@ import type { LessonStatus } from "@/lib/types";
 import { BulkStudentsModal } from "@/components/BulkStudentsModal";
 import { BulkTaughtBar } from "@/components/BulkTaughtBar";
 import { DangerZone } from "@/components/DangerZone";
+import { DeleteAssignmentButton } from "@/components/DeleteAssignmentButton";
 
 /** What the teacher can do next with one student's assignment. */
 function gradingAction(status: string): { primary: boolean; label: string } {
@@ -325,6 +326,10 @@ export function ClassDetailView({ classId }: { classId: string }) {
       return true;
     });
   }, [data, skillFilter, assignmentFilter, statusFilter]);
+
+  const selectedAssignment = data?.assignments.find((a) => a.id === assignmentFilter);
+  const selectedRows =
+    data?.trackingRows.filter((r) => r.assignment_id === assignmentFilter) ?? [];
 
   if (loading) {
     return (
@@ -704,6 +709,25 @@ export function ClassDetailView({ classId }: { classId: string }) {
               <Plus className="h-3.5 w-3.5" /> Giao đợt bài tập
             </Link>
           </div>
+
+          {selectedAssignment && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#d8eeee] bg-[#f7fcfc] px-4 py-3">
+              <p className="min-w-0 text-sm text-[#527182]">
+                Đang xem bài{" "}
+                <strong className="text-[#163242]">{selectedAssignment.title}</strong>
+              </p>
+              <DeleteAssignmentButton
+                assignmentId={selectedAssignment.id}
+                title={selectedAssignment.title}
+                assignedCount={selectedRows.length}
+                workCount={selectedRows.filter((r) => r.status !== "not_submitted").length}
+                onDeleted={async () => {
+                  setAssignmentFilter("all");
+                  await loadData();
+                }}
+              />
+            </div>
+          )}
 
           {/* Phone: one card per row so the grading button is always in reach */}
           <ul className="sm:hidden divide-y divide-[#eef7f7]">
