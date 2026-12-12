@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { AssignmentStatusBadge, SkillBadge } from "./StatusBadge";
 import { DeleteAssignmentButton } from "./DeleteAssignmentButton";
+import { EditAssignmentButton } from "./EditAssignmentButton";
 
 interface StudentStatusItem {
   student_assignment_id: string;
@@ -445,7 +446,7 @@ export function HomeworkTrackerView() {
                         </div>
 
                         {/* Compact Completion Progress */}
-                        <div className="flex items-center justify-between gap-4 shrink-0">
+                        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 shrink-0">
                           <div className="w-36">
                             <div className="flex items-center justify-between text-[12px] font-extrabold text-[#355464] mb-1">
                               <span>Tiến độ nộp</span>
@@ -460,15 +461,30 @@ export function HomeworkTrackerView() {
                               />
                             </div>
                           </div>
-                          <DeleteAssignmentButton
-                            assignmentId={hw.id}
-                            title={hw.title}
-                            assignedCount={hw.total_count}
-                            workCount={hw.submitted_count}
-                            onDeleted={() =>
-                              setAssignments((list) => list.filter((a) => a.id !== hw.id))
-                            }
-                          />
+                          <div className="flex items-start gap-2">
+                            <EditAssignmentButton
+                              assignmentId={hw.id}
+                              title={hw.title}
+                              onSaved={(saved) =>
+                                setAssignments((list) =>
+                                  list.map((a) =>
+                                    a.id === hw.id
+                                      ? { ...a, title: saved.title, due_date: saved.dueDate }
+                                      : a
+                                  )
+                                )
+                              }
+                            />
+                            <DeleteAssignmentButton
+                              assignmentId={hw.id}
+                              title={hw.title}
+                              assignedCount={hw.total_count}
+                              workCount={hw.submitted_count}
+                              onDeleted={() =>
+                                setAssignments((list) => list.filter((a) => a.id !== hw.id))
+                              }
+                            />
+                          </div>
                         </div>
                       </div>
 

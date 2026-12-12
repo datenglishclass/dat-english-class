@@ -31,6 +31,7 @@ import { BulkStudentsModal } from "@/components/BulkStudentsModal";
 import { BulkTaughtBar } from "@/components/BulkTaughtBar";
 import { DangerZone } from "@/components/DangerZone";
 import { DeleteAssignmentButton } from "@/components/DeleteAssignmentButton";
+import { EditAssignmentButton } from "@/components/EditAssignmentButton";
 
 /** What the teacher can do next with one student's assignment. */
 function gradingAction(status: string): { primary: boolean; label: string } {
@@ -716,16 +717,24 @@ export function ClassDetailView({ classId }: { classId: string }) {
                 Đang xem bài{" "}
                 <strong className="text-[#163242]">{selectedAssignment.title}</strong>
               </p>
-              <DeleteAssignmentButton
-                assignmentId={selectedAssignment.id}
-                title={selectedAssignment.title}
-                assignedCount={selectedRows.length}
-                workCount={selectedRows.filter((r) => r.status !== "not_submitted").length}
-                onDeleted={async () => {
-                  setAssignmentFilter("all");
-                  await loadData();
-                }}
-              />
+              <div className="flex items-start gap-2">
+                <EditAssignmentButton
+                  key={selectedAssignment.id}
+                  assignmentId={selectedAssignment.id}
+                  title={selectedAssignment.title}
+                  onSaved={loadData}
+                />
+                <DeleteAssignmentButton
+                  assignmentId={selectedAssignment.id}
+                  title={selectedAssignment.title}
+                  assignedCount={selectedRows.length}
+                  workCount={selectedRows.filter((r) => r.status !== "not_submitted").length}
+                  onDeleted={async () => {
+                    setAssignmentFilter("all");
+                    await loadData();
+                  }}
+                />
+              </div>
             </div>
           )}
 
