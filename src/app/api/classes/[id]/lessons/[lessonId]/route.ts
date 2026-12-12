@@ -37,8 +37,8 @@ export async function PATCH(
     );
   }
 
-  const existing = await queryOne<{ id: string; history_locked: number }>(
-    "SELECT id, history_locked FROM class_lessons WHERE id = ? AND class_id = ?",
+  const existing = await queryOne<{ id: string; status: string; history_locked: number }>(
+    "SELECT id, status, history_locked FROM class_lessons WHERE id = ? AND class_id = ?",
     [lessonId, classId]
   );
 
@@ -71,7 +71,10 @@ export async function PATCH(
     [
       parsed.data.status,
       parsed.data.taughtDate ||
-        (parsed.data.status !== "not_taught" ? now.slice(0, 10) : null),
+        // Lessons marked in bulk have no known date; editing their notes must not invent one.
+        (parsed.data.status !== "not_taught" && existing.status === "not_taught"
+          ? now.slice(0, 10)
+          : null),
       parsed.data.teacherPrivateNote,
       parsed.data.reviewNeededNote,
       targetLessonId,

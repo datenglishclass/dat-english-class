@@ -47,7 +47,7 @@ export async function GET(
     (await queryOne(
       `SELECT * FROM class_lessons
        WHERE class_id = ? AND status IN ('taught', 'partially_taught')
-       ORDER BY COALESCE(taught_date, '') DESC, order_index DESC
+       ORDER BY order_index DESC
        LIMIT 1`,
       [id]
     )) ?? null;

@@ -28,6 +28,7 @@ import {
 } from "./StatusBadge";
 import type { LessonStatus } from "@/lib/types";
 import { BulkStudentsModal } from "@/components/BulkStudentsModal";
+import { BulkTaughtBar } from "@/components/BulkTaughtBar";
 import { DangerZone } from "@/components/DangerZone";
 
 /** What the teacher can do next with one student's assignment. */
@@ -183,7 +184,10 @@ export function ClassDetailView({ classId }: { classId: string }) {
     setExpandedLessonId(lesson.id);
     setEditingLessonId(lesson.id);
     setLessonStatus(lesson.status);
-    setLessonDate(lesson.taught_date || new Date().toISOString().slice(0, 10));
+    setLessonDate(
+      lesson.taught_date ||
+        (lesson.status === "not_taught" ? new Date().toISOString().slice(0, 10) : "")
+    );
     setLessonPrivateNote(lesson.teacher_private_note || "");
     setLessonReviewNote(lesson.review_needed_note || "");
     setLessonReviewTargetId(lesson.review_target_lesson_id || "");
@@ -864,6 +868,9 @@ export function ClassDetailView({ classId }: { classId: string }) {
       {/* TAB 2: Class-specific Curriculum Progress — Compact Week-grouped (2 lessons/week) */}
       {activeTab === "curriculum" && (
         <div className="space-y-4">
+          {data.lessons.length > 0 && (
+            <BulkTaughtBar classId={classId} weeks={lessonWeeks} onChanged={loadData} />
+          )}
           {data.lessons.length === 0 ? (
             <div className="card-soft p-8 text-center text-sm text-[#527182]">
               Lớp này chưa được gắn giáo trình.
