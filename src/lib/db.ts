@@ -143,7 +143,7 @@ const SCHEMA_STATEMENTS: string[] = [
     curriculum_id TEXT NOT NULL REFERENCES curriculums(id) ON DELETE CASCADE,
     order_index INTEGER NOT NULL,
     title TEXT NOT NULL,
-    skill TEXT NOT NULL CHECK(skill IN ('speaking', 'writing', 'mixed')),
+    skill TEXT NOT NULL CHECK(skill IN ('speaking', 'writing', 'mixed', 'reading', 'listening')),
     objectives TEXT NOT NULL DEFAULT '',
     homework_suggestion TEXT NOT NULL DEFAULT '',
     materials_url TEXT NOT NULL DEFAULT '',
@@ -175,7 +175,7 @@ const SCHEMA_STATEMENTS: string[] = [
     curriculum_lesson_id TEXT REFERENCES curriculum_lessons(id) ON DELETE SET NULL,
     order_index INTEGER NOT NULL,
     title TEXT NOT NULL,
-    skill TEXT NOT NULL CHECK(skill IN ('speaking', 'writing', 'mixed')),
+    skill TEXT NOT NULL CHECK(skill IN ('speaking', 'writing', 'mixed', 'reading', 'listening')),
     objectives TEXT NOT NULL DEFAULT '',
     homework_suggestion TEXT NOT NULL DEFAULT '',
     materials_url TEXT NOT NULL DEFAULT '',
@@ -196,7 +196,7 @@ const SCHEMA_STATEMENTS: string[] = [
     student_id TEXT REFERENCES users(id) ON DELETE CASCADE,
     title TEXT NOT NULL,
     prompt TEXT NOT NULL DEFAULT '',
-    skill TEXT NOT NULL CHECK(skill IN ('speaking', 'writing')),
+    skill TEXT NOT NULL CHECK(skill IN ('speaking', 'writing', 'reading', 'listening')),
     part_or_task TEXT NOT NULL DEFAULT '',
     due_date TEXT,
     template_doc_url TEXT NOT NULL DEFAULT '',
@@ -324,6 +324,33 @@ const SCHEMA_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS idx_streaks_current ON student_streaks(current_streak DESC, longest_streak DESC)`,
 ];
 
+// Columns added for Reading/Listening (both engines). class_lessons.track: 'ws' = the
+// Writing/Speaking curriculum, 'rl' = the Reading/Listening curriculum running alongside it.
+const RL_COLUMNS: Array<[string, string, string]> = [
+  ["curriculums", "track", "TEXT NOT NULL DEFAULT 'ws'"],
+  ["curriculums", "lessons_per_week", "INTEGER NOT NULL DEFAULT 2"],
+  ["classes", "rl_curriculum_id", "TEXT"],
+  ["classes", "ielts_class_code", "TEXT NOT NULL DEFAULT ''"],
+  ["classes", "ielts_class_name", "TEXT NOT NULL DEFAULT ''"],
+  ["classes", "ielts_synced_at", "TEXT"],
+  ["class_lessons", "track", "TEXT NOT NULL DEFAULT 'ws'"],
+  ["assignments", "ielts_test_id", "TEXT NOT NULL DEFAULT ''"],
+  ["assignments", "ielts_mode", "TEXT NOT NULL DEFAULT ''"],
+  ["assignments", "ielts_test_title", "TEXT NOT NULL DEFAULT ''"],
+  ["student_assignments", "score", "INTEGER"],
+  ["student_assignments", "score_total", "INTEGER"],
+  ["student_assignments", "score_band", "TEXT"],
+  ["student_assignments", "scored_at", "TEXT"],
+];
+
+// Existing Postgres tables were created with the old skill lists; widen them once.
+// (SQLite cannot alter a CHECK: only new local databases get the wider lists.)
+const SKILL_CHECKS: Array<[string, string[]]> = [
+  ["curriculum_lessons", ["speaking", "writing", "mixed", "reading", "listening"]],
+  ["class_lessons", ["speaking", "writing", "mixed", "reading", "listening"]],
+  ["assignments", ["speaking", "writing", "reading", "listening"]],
+];
+
 function ensureSqliteColumn(
   db: SqliteDb,
   table: string,
@@ -366,6 +393,41 @@ export async function ensureDbReady(): Promise<void> {
       await pool.query(
         `ALTER TABLE users ADD COLUMN IF NOT EXISTS disabled INTEGER NOT NULL DEFAULT 0`
       );
+      // Reading/Listening: second curriculum track per class + homework done on IELTS DAT English
+      const present = await pool.query<{ table_name: string; column_name: string }>(
+        `SELECT table_name, column_name FROM information_schema.columns
+         WHERE table_schema = current_schema() AND table_name = ANY($1)`,
+        [[...new Set(RL_COLUMNS.map(([t]) => t))]]
+      );
+      const have = new Set(present.rows.map((r) => `${r.table_name}.${r.column_name}`));
+      for (const [table, column, definition] of RL_COLUMNS) {
+        if (have.has(`${table}.${column}`)) continue;
+        await pool.query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${column} ${definition}`);
+      }
+      for (const [table, allowed] of SKILL_CHECKS) {
+        const list = allowed.map((s) => `'${s}'`).join(", ");
+        // Find the old CHECK by what it says, not by its name; tolerate a second
+        // server instance doing the same thing at the same moment.
+        await pool.query(
+          `DO $do$ DECLARE c record; BEGIN
+             FOR c IN SELECT conname FROM pg_constraint
+                       WHERE conrelid = '${table}'::regclass AND contype = 'c'
+                         AND pg_get_constraintdef(oid) LIKE '%skill%'
+                         AND pg_get_constraintdef(oid) NOT LIKE '%listening%'
+             LOOP
+               EXECUTE format('ALTER TABLE ${table} DROP CONSTRAINT IF EXISTS %I', c.conname);
+             END LOOP;
+             IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                             WHERE conrelid = '${table}'::regclass AND contype = 'c'
+                               AND pg_get_constraintdef(oid) LIKE '%listening%') THEN
+               BEGIN
+                 ALTER TABLE ${table} ADD CONSTRAINT ${table}_skill_check CHECK (skill IN (${list}));
+               EXCEPTION WHEN duplicate_object THEN NULL;
+               END;
+             END IF;
+           END $do$`
+        );
+      }
       // Supabase exposes the public schema through its REST Data API. Turn on
       // RLS with no policies so anon/authenticated keys can read nothing; the
       // app connects as the table owner, which bypasses RLS.
@@ -382,6 +444,9 @@ export async function ensureDbReady(): Promise<void> {
       ensureSqliteColumn(db, "assignments", "make_copy_per_student", "INTEGER NOT NULL DEFAULT 0");
       ensureSqliteColumn(db, "student_assignments", "student_doc_url", "TEXT NOT NULL DEFAULT ''");
       ensureSqliteColumn(db, "users", "disabled", "INTEGER NOT NULL DEFAULT 0");
+      for (const [table, column, definition] of RL_COLUMNS) {
+        ensureSqliteColumn(db, table, column, definition);
+      }
       ensureSqliteColumn(
         db,
         "feedbacks",

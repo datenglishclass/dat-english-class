@@ -6,7 +6,10 @@ import { execute, queryAll } from "@/lib/db";
 
 const schema = z.union([
   /** Mark every lesson up to and including this one as taught. */
-  z.object({ throughOrderIndex: z.number().int().positive() }),
+  z.object({
+    throughOrderIndex: z.number().int().positive(),
+    track: z.enum(["ws", "rl"]).default("ws"),
+  }),
   /** Undo: put back what the call above returned in `changed`. */
   z.object({
     restore: z
@@ -52,13 +55,13 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
 
   const rows = await queryAll<{ id: string; status: string; history_locked: number }>(
     `SELECT id, status, history_locked FROM class_lessons
-     WHERE class_id = ? AND order_index <= ? AND status <> 'taught'`,
-    [classId, parsed.data.throughOrderIndex]
+     WHERE class_id = ? AND track = ? AND order_index <= ? AND status <> 'taught'`,
+    [classId, parsed.data.track, parsed.data.throughOrderIndex]
   );
   await execute(
     `UPDATE class_lessons SET status = 'taught', history_locked = 1, updated_at = ?
-     WHERE class_id = ? AND order_index <= ? AND status <> 'taught'`,
-    [now, classId, parsed.data.throughOrderIndex]
+     WHERE class_id = ? AND track = ? AND order_index <= ? AND status <> 'taught'`,
+    [now, classId, parsed.data.track, parsed.data.throughOrderIndex]
   );
   return NextResponse.json({
     changed: rows.map((r) => ({

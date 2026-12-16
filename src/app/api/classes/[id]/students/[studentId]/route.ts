@@ -64,6 +64,7 @@ export async function GET(
     created_at: string;
   }>(
     `SELECT sa.id as student_assignment_id, sa.status, sa.updated_at,
+            sa.score, sa.score_total, sa.score_band, sa.scored_at,
             a.id as assignment_id, a.title, a.prompt, a.skill, a.part_or_task, a.due_date, a.created_at
      FROM student_assignments sa
      JOIN assignments a ON a.id = sa.assignment_id
@@ -151,6 +152,9 @@ export async function GET(
     student,
     speaking: buildSkillTab("speaking"),
     writing: buildSkillTab("writing"),
+    readingListening: enriched
+      .filter((i) => i.skill === "reading" || i.skill === "listening")
+      .map(({ versions: _v, feedbacks: _f, ...rest }) => rest),
   });
 }
 

@@ -11,7 +11,7 @@ import {
   Quote,
   Target,
 } from "lucide-react";
-import { AssignmentStatusBadge, SkillBadge } from "./StatusBadge";
+import { AssignmentStatusBadge, SkillBadge, scoreText } from "./StatusBadge";
 import { DangerZone } from "./DangerZone";
 import { askConfirm } from "./ConfirmDialog";
 import type { FeedbackAnchor } from "@/lib/types";
@@ -68,6 +68,18 @@ interface ProfileResponse {
   };
   speaking: SkillTabData;
   writing: SkillTabData;
+  readingListening?: Array<{
+    student_assignment_id: string;
+    status: string;
+    title: string;
+    skill: string;
+    part_or_task: string;
+    due_date: string | null;
+    score: number | null;
+    score_total: number | null;
+    score_band: string | null;
+    scored_at: string | null;
+  }>;
 }
 
 export function StudentProfileView({
@@ -130,6 +142,35 @@ export function StudentProfileView({
           <ResetPasswordButton classId={classId} studentId={studentId} />
         </div>
       </div>
+
+      {(data.readingListening?.length ?? 0) > 0 && (
+        <section className="card-soft p-5 space-y-3" aria-labelledby="prof-rl-h">
+          <h2 id="prof-rl-h" className="text-base font-extrabold text-[#163242]">
+            Reading / Listening ({data.readingListening!.length})
+          </h2>
+          <ul className="divide-y divide-[#eef7f7]">
+            {data.readingListening!.map((r) => (
+              <li key={r.student_assignment_id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                <span className="min-w-0">
+                  <span className="block text-sm font-bold text-[#163242]">{r.title}</span>
+                  <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#6b8796]">
+                    <SkillBadge skill={r.skill} partOrTask={r.part_or_task} />
+                    {r.due_date && <span>Hạn: {r.due_date}</span>}
+                    {r.scored_at && <span>Nộp {new Date(r.scored_at).toLocaleDateString("vi-VN")}</span>}
+                  </span>
+                </span>
+                {scoreText(r) ? (
+                  <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-extrabold text-emerald-700">
+                    {scoreText(r)}
+                  </span>
+                ) : (
+                  <AssignmentStatusBadge status={r.status} />
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {/* Speaking / Writing Tabs */}
       <div className="flex gap-2">

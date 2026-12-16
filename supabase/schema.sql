@@ -27,7 +27,9 @@ CREATE TABLE IF NOT EXISTS curriculums (
   is_demo INTEGER NOT NULL DEFAULT 0,
   source_type TEXT NOT NULL DEFAULT 'blank',
   created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
+  updated_at TEXT NOT NULL,
+  track TEXT NOT NULL DEFAULT 'ws',              -- 'ws' Writing/Speaking, 'rl' Reading/Listening
+  lessons_per_week INTEGER NOT NULL DEFAULT 2
 );
 
 CREATE TABLE IF NOT EXISTS curriculum_lessons (
@@ -35,7 +37,7 @@ CREATE TABLE IF NOT EXISTS curriculum_lessons (
   curriculum_id TEXT NOT NULL REFERENCES curriculums(id) ON DELETE CASCADE,
   order_index INTEGER NOT NULL,
   title TEXT NOT NULL,
-  skill TEXT NOT NULL CHECK(skill IN ('speaking', 'writing', 'mixed')),
+  skill TEXT NOT NULL CHECK(skill IN ('speaking', 'writing', 'mixed', 'reading', 'listening')),
   objectives TEXT NOT NULL DEFAULT '',
   homework_suggestion TEXT NOT NULL DEFAULT '',
   materials_url TEXT NOT NULL DEFAULT '',
@@ -52,7 +54,11 @@ CREATE TABLE IF NOT EXISTS classes (
   target_band TEXT NOT NULL DEFAULT '6.5',
   schedule_label TEXT NOT NULL DEFAULT '',
   invite_code TEXT NOT NULL UNIQUE,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  rl_curriculum_id TEXT,                         -- Reading/Listening curriculum running alongside
+  ielts_class_code TEXT NOT NULL DEFAULT '',     -- linked class on IELTS DAT English
+  ielts_class_name TEXT NOT NULL DEFAULT '',
+  ielts_synced_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS class_enrollments (
@@ -70,7 +76,7 @@ CREATE TABLE IF NOT EXISTS class_lessons (
   curriculum_lesson_id TEXT REFERENCES curriculum_lessons(id) ON DELETE SET NULL,
   order_index INTEGER NOT NULL,
   title TEXT NOT NULL,
-  skill TEXT NOT NULL CHECK(skill IN ('speaking', 'writing', 'mixed')),
+  skill TEXT NOT NULL CHECK(skill IN ('speaking', 'writing', 'mixed', 'reading', 'listening')),
   objectives TEXT NOT NULL DEFAULT '',
   homework_suggestion TEXT NOT NULL DEFAULT '',
   materials_url TEXT NOT NULL DEFAULT '',
@@ -82,7 +88,8 @@ CREATE TABLE IF NOT EXISTS class_lessons (
   review_target_lesson_id TEXT,
   review_needs_scheduling INTEGER NOT NULL DEFAULT 0,
   history_locked INTEGER NOT NULL DEFAULT 0,
-  updated_at TEXT NOT NULL
+  updated_at TEXT NOT NULL,
+  track TEXT NOT NULL DEFAULT 'ws'
 );
 
 CREATE TABLE IF NOT EXISTS assignments (
@@ -92,14 +99,17 @@ CREATE TABLE IF NOT EXISTS assignments (
   student_id TEXT REFERENCES users(id) ON DELETE CASCADE,
   title TEXT NOT NULL,
   prompt TEXT NOT NULL DEFAULT '',
-  skill TEXT NOT NULL CHECK(skill IN ('speaking', 'writing')),
+  skill TEXT NOT NULL CHECK(skill IN ('speaking', 'writing', 'reading', 'listening')),
   part_or_task TEXT NOT NULL DEFAULT '',
   due_date TEXT,
   template_doc_url TEXT NOT NULL DEFAULT '',
   template_doc_title TEXT NOT NULL DEFAULT '',
   make_copy_per_student INTEGER NOT NULL DEFAULT 0,
   created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  ielts_test_id TEXT NOT NULL DEFAULT '',        -- Reading/Listening: test on IELTS DAT English
+  ielts_mode TEXT NOT NULL DEFAULT '',           -- full | p1..p4
+  ielts_test_title TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS student_assignments (
@@ -116,6 +126,10 @@ CREATE TABLE IF NOT EXISTS student_assignments (
   )),
   student_doc_url TEXT NOT NULL DEFAULT '',
   updated_at TEXT NOT NULL,
+  score INTEGER,                                 -- Reading/Listening result pulled from IELTS DAT English
+  score_total INTEGER,
+  score_band TEXT,
+  scored_at TEXT,
   UNIQUE(assignment_id, student_id)
 );
 

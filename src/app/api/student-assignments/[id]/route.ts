@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { ensureBootstrapped } from "@/lib/bootstrap";
 import { getAuthorizedStudentAssignment, getCurrentUser } from "@/lib/auth";
 import { queryAll, queryOne } from "@/lib/db";
+import { syncIeltsResults } from "@/lib/ielts-bridge";
 
 export async function GET(
   _req: Request,
@@ -22,10 +23,24 @@ export async function GET(
     );
   }
 
+  // Reading/Listening is scored on IELTS DAT English: refresh before showing (best effort)
+  if (user.role === "student" && authRow.status !== "completed") {
+    const kind = await queryOne<{ skill: string }>(
+      "SELECT a.skill FROM assignments a WHERE a.id = ?",
+      [authRow.assignment_id]
+    );
+    if (kind && (kind.skill === "reading" || kind.skill === "listening")) {
+      await syncIeltsResults(authRow.class_id, { studentId: authRow.student_id }).catch(() => {});
+    }
+  }
+
   const detail = (await queryOne<Record<string, unknown>>(
     `SELECT sa.id, sa.assignment_id, sa.student_id, sa.class_id, sa.status, sa.student_doc_url, sa.updated_at,
+            sa.score, sa.score_total, sa.score_band, sa.scored_at,
             a.title, a.prompt, a.skill, a.part_or_task, a.due_date, a.class_lesson_id,
             a.template_doc_url, a.template_doc_title, a.make_copy_per_student,
+            a.ielts_test_id, a.ielts_mode, a.ielts_test_title,
+            CASE WHEN c.ielts_class_code <> '' THEN 1 ELSE 0 END as ielts_linked,
             u.name as student_name, u.email as student_email, u.avatar_color as student_avatar_color,
             c.name as class_name, c.target_band as class_target_band,
             ce.target_band as student_target_band

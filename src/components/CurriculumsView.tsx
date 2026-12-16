@@ -23,12 +23,17 @@ interface CurriculumSummary {
   source_type: string;
   lesson_count: number;
   class_count: number;
+  /** 'ws' = Writing/Speaking (main), 'rl' = Reading/Listening (runs alongside) */
+  track?: string;
+  lessons_per_week?: number;
 }
+
+type LessonSkillValue = "speaking" | "writing" | "mixed" | "reading" | "listening";
 
 interface DraftLesson {
   id?: string;
   title: string;
-  skill: "speaking" | "writing" | "mixed";
+  skill: LessonSkillValue;
   objectives: string;
   homeworkSuggestion: string;
   materialsUrl: string;
@@ -37,8 +42,12 @@ interface DraftLesson {
   reviewReason?: string;
 }
 
-function detectSkill(text: string): "speaking" | "writing" | "mixed" {
+function detectSkill(text: string): LessonSkillValue {
   const lower = text.toLowerCase();
+  const hasRd = lower.includes("reading");
+  const hasLi = lower.includes("listening");
+  if (hasRd && !hasLi) return "reading";
+  if (hasLi && !hasRd) return "listening";
   const hasSp = lower.includes("speaking") || lower.includes("part 1") || lower.includes("part 2") || lower.includes("part 3");
   const hasWr = lower.includes("writing") || lower.includes("task 1") || lower.includes("task 2");
   if (hasSp && !hasWr) return "speaking";
@@ -91,6 +100,10 @@ function parseCsvOrTable(raw: string): DraftLesson[] {
         ? "speaking"
         : skillRaw.toLowerCase().includes("writ")
         ? "writing"
+        : skillRaw.toLowerCase().includes("read")
+        ? "reading"
+        : skillRaw.toLowerCase().includes("listen")
+        ? "listening"
         : detectSkill(`${title} ${skillRaw}`);
     const objectives = cols[2] || "";
     const homeworkSuggestion = cols[3] || "";
@@ -123,7 +136,7 @@ function parseUnstructuredDocument(raw: string): DraftLesson[] {
     const skill = detectSkill(line);
     const missing: string[] = [];
     if (!objectives) missing.push("chưa rõ mục tiêu");
-    if (skill === "mixed") missing.push("chưa rõ kỹ năng Speaking/Writing");
+    if (skill === "mixed") missing.push("chưa rõ kỹ năng");
     return {
       title,
       skill,
@@ -150,6 +163,8 @@ export function CurriculumsView() {
   const [importTab, setImportTab] = useState<"table" | "document">("table");
   const [newName, setNewName] = useState("");
   const [newDesc, setNewDesc] = useState("");
+  const [newTrack, setNewTrack] = useState<"ws" | "rl">("ws");
+  const [newPerWeek, setNewPerWeek] = useState(2);
   const [rawInput, setRawInput] = useState(
     `Tên buổi,Kỹ năng,Mục tiêu,Bài tập,Link tài liệu\nBuổi 1: Speaking Part 1 Fluency,Speaking,Mở rộng câu trả lời 2-3 câu,Thu âm 4 câu chủ đề Work/Study,https://docs.google.com/document/d/sample-1\nBuổi 2: Writing Task 2 Opinion,Writing,Viết mở bài rõ lập trường và Body 1 chặt chẽ,Viết bài Task 2 về AI in Education,https://docs.google.com/document/d/sample-2`
   );
@@ -181,7 +196,7 @@ export function CurriculumsView() {
         lessons: (json.lessons || []).map((l: Record<string, string>) => ({
           id: l.id,
           title: l.title,
-          skill: (l.skill as "speaking" | "writing" | "mixed") || "mixed",
+          skill: (l.skill as LessonSkillValue) || "mixed",
           objectives: l.objectives || "",
           homeworkSuggestion: l.homework_suggestion || "",
           materialsUrl: l.materials_url || "",
@@ -234,6 +249,8 @@ export function CurriculumsView() {
         description: newDesc.trim(),
         sourceType: importTab === "table" ? "csv" : "document",
         lessons: previewLessons,
+        track: newTrack,
+        lessonsPerWeek: newTrack === "rl" ? newPerWeek : 2,
       }),
     });
     setSaving(false);
@@ -260,6 +277,9 @@ export function CurriculumsView() {
         name: selectedDetail.curriculum.name,
         description: selectedDetail.curriculum.description,
         lessons: selectedDetail.lessons,
+        ...(selectedDetail.curriculum.track === "rl"
+          ? { lessonsPerWeek: selectedDetail.curriculum.lessons_per_week || 2 }
+          : {}),
       }),
     });
     setSaving(false);
@@ -376,6 +396,56 @@ export function CurriculumsView() {
             </div>
           </div>
 
+          <div className="flex flex-wrap items-end gap-4">
+            <div>
+              <span className="block text-xs font-bold text-[#355464] mb-1">Loại giáo trình</span>
+              <div role="radiogroup" aria-label="Loại giáo trình" className="inline-flex rounded-full border border-[#d4ecec] bg-white p-1">
+                {([
+                  ["ws", "Writing / Speaking"],
+                  ["rl", "Reading / Listening"],
+                ] as const).map(([k, text]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    role="radio"
+                    aria-checked={newTrack === k}
+                    onClick={() => setNewTrack(k)}
+                    className={`min-h-9 rounded-full px-4 text-sm font-extrabold transition cursor-pointer ${
+                      newTrack === k ? "bg-[#163242] text-white" : "text-[#4c6b7c] hover:text-[#163242]"
+                    }`}
+                  >
+                    {text}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {newTrack === "rl" && (
+              <div>
+                <label htmlFor="new-per-week" className="block text-xs font-bold text-[#355464] mb-1">
+                  Số buổi mỗi tuần
+                </label>
+                <select
+                  id="new-per-week"
+                  value={newPerWeek}
+                  onChange={(e) => setNewPerWeek(Number(e.target.value))}
+                  className="pill-input px-3 py-2 text-sm bg-white"
+                >
+                  {[1, 2, 3, 4].map((n) => (
+                    <option key={n} value={n}>
+                      {n} buổi
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+          {newTrack === "rl" && (
+            <p className="text-xs text-[#527182]">
+              Giáo trình Reading/Listening được gắn thêm vào lớp, chạy song song với giáo trình Writing/Speaking (trang
+              lớp → Tiến độ giáo trình → Reading / Listening).
+            </p>
+          )}
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold text-[#355464] mb-1">
@@ -484,7 +554,7 @@ export function CurriculumsView() {
                           const next = [...previewLessons];
                           next[idx] = {
                             ...l,
-                            skill: e.target.value as "speaking" | "writing" | "mixed",
+                            skill: e.target.value as LessonSkillValue,
                           };
                           setPreviewLessons(next);
                         }}
@@ -493,6 +563,8 @@ export function CurriculumsView() {
                         <option value="speaking">Speaking</option>
                         <option value="writing">Writing</option>
                         <option value="mixed">Tổng hợp</option>
+                        <option value="reading">Reading</option>
+                        <option value="listening">Listening</option>
                       </select>
                       <input
                         value={l.objectives}
@@ -547,6 +619,11 @@ export function CurriculumsView() {
                   <h3 className="font-extrabold text-sm text-[#163242]">
                     {c.name}
                   </h3>
+                  {c.track === "rl" && (
+                    <span className="shrink-0 rounded-full bg-[#e8f0ff] border border-[#c3d5fb] px-2 py-0.5 text-[12px] font-extrabold text-[#1d4ed8]">
+                      Reading/Listening
+                    </span>
+                  )}
                   {Boolean(c.is_demo) && (
                     <span className="shrink-0 rounded-full bg-[#fff3e4] border border-[#ffd8ad] px-2 py-0.5 text-[12px] font-extrabold text-[#c25e00]">
                       Demo
@@ -581,6 +658,33 @@ export function CurriculumsView() {
                         </span>
                       )}
                     </div>
+                    {selectedDetail.curriculum.track === "rl" && (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-[#355464]">
+                        <span className="rounded-full bg-[#e8f0ff] border border-[#c3d5fb] px-2.5 py-0.5 font-extrabold text-[#1d4ed8]">
+                          Reading/Listening
+                        </span>
+                        <label htmlFor="cur-per-week" className="font-bold">
+                          Số buổi mỗi tuần
+                        </label>
+                        <select
+                          id="cur-per-week"
+                          value={selectedDetail.curriculum.lessons_per_week || 2}
+                          onChange={(e) =>
+                            setSelectedDetail({
+                              ...selectedDetail,
+                              curriculum: { ...selectedDetail.curriculum, lessons_per_week: Number(e.target.value) },
+                            })
+                          }
+                          className="pill-input px-2 py-1 text-xs bg-white"
+                        >
+                          {[1, 2, 3, 4].map((n) => (
+                            <option key={n} value={n}>
+                              {n}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                     <p className="text-xs text-[#527182] mt-1">
                       Đang áp dụng cho:{" "}
                       {selectedDetail.linkedClasses.length > 0
@@ -673,7 +777,7 @@ export function CurriculumsView() {
                             const next = [...selectedDetail.lessons];
                             next[idx] = {
                               ...l,
-                              skill: e.target.value as "speaking" | "writing" | "mixed",
+                              skill: e.target.value as LessonSkillValue,
                             };
                             setSelectedDetail({ ...selectedDetail, lessons: next });
                           }}
@@ -682,6 +786,8 @@ export function CurriculumsView() {
                           <option value="speaking">Speaking</option>
                           <option value="writing">Writing</option>
                           <option value="mixed">Tổng hợp</option>
+                        <option value="reading">Reading</option>
+                        <option value="listening">Listening</option>
                         </select>
                         <input
                           value={l.objectives}

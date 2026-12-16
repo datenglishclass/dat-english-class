@@ -186,7 +186,10 @@ export function AssignmentComposerView({
                 Giao bài tập mới
               </h1>
               <p className="text-xs font-semibold text-[#527182]">
-                {className}
+                {className} · Speaking/Writing ·{" "}
+                <Link href={`/teacher/classes/${classId}?tab=rl`} className="font-bold text-[#1d4ed8] underline">
+                  Giao Reading/Listening
+                </Link>
               </p>
             </div>
           </div>

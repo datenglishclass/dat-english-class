@@ -52,6 +52,13 @@ export function LessonStatusBadge({ status }: { status: string }) {
   );
 }
 
+const SKILL_STYLES: Record<string, [string, string]> = {
+  speaking: ["Speaking", "bg-[#e3f7f6] text-[#0f766e] border border-[#b4e8e4]"],
+  writing: ["Writing", "bg-[#fff3e4] text-[#c25e00] border border-[#ffd8ad]"],
+  reading: ["Reading", "bg-[#e8f0ff] text-[#1d4ed8] border border-[#c3d5fb]"],
+  listening: ["Listening", "bg-[#f2edff] text-[#6d28d9] border border-[#d9ccfb]"],
+};
+
 export function SkillBadge({
   skill,
   partOrTask,
@@ -59,17 +66,30 @@ export function SkillBadge({
   skill: string;
   partOrTask?: string;
 }) {
-  const isSpeaking = skill === "speaking";
+  const [label, cls] = SKILL_STYLES[skill] ?? [
+    "Tổng hợp",
+    "bg-[#fff3e4] text-[#c25e00] border border-[#ffd8ad]",
+  ];
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${
-        isSpeaking
-          ? "bg-[#e3f7f6] text-[#0f766e] border border-[#b4e8e4]"
-          : "bg-[#fff3e4] text-[#c25e00] border border-[#ffd8ad]"
-      }`}
+      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${cls}`}
     >
-      {isSpeaking ? "Speaking" : skill === "writing" ? "Writing" : "Tổng hợp"}
+      {label}
       {partOrTask ? ` · ${partOrTask}` : ""}
     </span>
   );
+}
+
+/** Reading/Listening score from IELTS DAT English, e.g. "32/40 · Band 7.0". */
+export function scoreText(row: {
+  score?: number | null;
+  score_total?: number | null;
+  score_band?: string | null;
+}): string {
+  if (typeof row.score !== "number" || typeof row.score_total !== "number") return "";
+  return `${row.score}/${row.score_total}${row.score_band ? ` · Band ${row.score_band}` : ""}`;
+}
+
+export function isIeltsSkill(skill: string): boolean {
+  return skill === "reading" || skill === "listening";
 }

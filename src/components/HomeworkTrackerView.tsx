@@ -13,7 +13,7 @@ import {
   Plus,
   Trophy,
 } from "lucide-react";
-import { AssignmentStatusBadge, SkillBadge } from "./StatusBadge";
+import { AssignmentStatusBadge, SkillBadge, isIeltsSkill, scoreText } from "./StatusBadge";
 import { DeleteAssignmentButton } from "./DeleteAssignmentButton";
 import { EditAssignmentButton } from "./EditAssignmentButton";
 
@@ -24,6 +24,9 @@ interface StudentStatusItem {
   student_avatar_color: string;
   status: string;
   version_count: number;
+  score?: number | null;
+  score_total?: number | null;
+  score_band?: string | null;
 }
 
 interface HomeworkItem {
@@ -34,7 +37,7 @@ interface HomeworkItem {
   lesson_title: string | null;
   week_number: number | null;
   title: string;
-  skill: "speaking" | "writing";
+  skill: string;
   part_or_task: string;
   due_date: string | null;
   created_at: string;
@@ -257,6 +260,8 @@ export function HomeworkTrackerView() {
             <option value="all">Tất cả kỹ năng</option>
             <option value="speaking">Speaking</option>
             <option value="writing">Writing</option>
+            <option value="reading">Reading</option>
+            <option value="listening">Listening</option>
           </select>
 
           <label className="inline-flex items-center gap-2 rounded-full bg-[#f4fbfb] border border-[#cdeaea] px-3.5 py-1.5 text-xs font-bold text-[#163242] cursor-pointer">
@@ -511,8 +516,12 @@ export function HomeworkTrackerView() {
                               {hw.not_submitted_students.map((s) => (
                                 <Link
                                   key={s.student_assignment_id}
-                                  href={`/teacher/grading/${s.student_assignment_id}`}
-                                  title="Mở trang chấm / ghi feedback trực tiếp"
+                                  href={
+                                    isIeltsSkill(hw.skill)
+                                      ? `/teacher/classes/${hw.class_id}/students/${s.student_id}`
+                                      : `/teacher/grading/${s.student_assignment_id}`
+                                  }
+                                  title={isIeltsSkill(hw.skill) ? "Hồ sơ học sinh" : "Mở trang chấm / ghi feedback trực tiếp"}
                                   className="inline-flex items-center gap-2 rounded-full bg-white border border-red-200 px-3 py-1 text-xs font-bold text-[#163242] hover:border-red-400 transition"
                                 >
                                   <span
@@ -545,7 +554,11 @@ export function HomeworkTrackerView() {
                               {hw.submitted_students.map((s) => (
                                 <Link
                                   key={s.student_assignment_id}
-                                  href={`/teacher/grading/${s.student_assignment_id}`}
+                                  href={
+                                    isIeltsSkill(hw.skill)
+                                      ? `/teacher/classes/${hw.class_id}/students/${s.student_id}`
+                                      : `/teacher/grading/${s.student_assignment_id}`
+                                  }
                                   className="flex items-center justify-between gap-2 rounded-xl bg-white border border-[#e0f0f0] px-3 py-1.5 hover:border-[#2ec4b6] transition"
                                 >
                                   <span className="flex items-center gap-2 min-w-0">
@@ -566,7 +579,13 @@ export function HomeworkTrackerView() {
                                       </span>
                                     )}
                                   </span>
-                                  <AssignmentStatusBadge status={s.status} />
+                                  {isIeltsSkill(hw.skill) && scoreText(s) ? (
+                                    <span className="shrink-0 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-extrabold text-emerald-700">
+                                      {scoreText(s)}
+                                    </span>
+                                  ) : (
+                                    <AssignmentStatusBadge status={s.status} />
+                                  )}
                                 </Link>
                               ))}
                             </div>

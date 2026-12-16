@@ -38,6 +38,7 @@ export function EditAssignmentButton({
     notify: false,
   });
   const [partOptions, setPartOptions] = useState<string[]>([]);
+  const [ielts, setIelts] = useState(false);
 
   async function open() {
     setOpening(true);
@@ -63,6 +64,7 @@ export function EditAssignmentButton({
       notify: false,
     });
     setPartOptions(json.partOptions);
+    setIelts(Boolean(json.ielts));
     dialogRef.current?.showModal();
   }
 
@@ -136,19 +138,20 @@ export function EditAssignmentButton({
           </div>
           <div>
             <label htmlFor={`${id}-prompt`} className={label}>
-              Đề bài
+              {ielts ? "Lời dặn (không bắt buộc)" : "Đề bài"}
             </label>
             <textarea
               id={`${id}-prompt`}
-              required
-              minLength={3}
-              rows={7}
+              required={!ielts}
+              minLength={ielts ? undefined : 3}
+              rows={ielts ? 3 : 7}
               value={form.prompt}
               onChange={(e) => setForm({ ...form, prompt: e.target.value })}
               className={`${input} leading-relaxed`}
             />
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {!ielts && (
             <div>
               <label htmlFor={`${id}-part`} className={label}>
                 Part / Task
@@ -166,6 +169,7 @@ export function EditAssignmentButton({
                 ))}
               </select>
             </div>
+            )}
             <div>
               <label htmlFor={`${id}-due`} className={label}>
                 Hạn nộp <span className="font-medium text-[#527182]">(không bắt buộc)</span>
@@ -179,6 +183,7 @@ export function EditAssignmentButton({
               />
             </div>
           </div>
+          {!ielts && (
           <div>
             <label htmlFor={`${id}-doc`} className={label}>
               Link Google Docs{" "}
@@ -193,7 +198,8 @@ export function EditAssignmentButton({
               className={input}
             />
           </div>
-          {form.docUrl.trim() && (
+          )}
+          {!ielts && form.docUrl.trim() && (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor={`${id}-mode`} className={label}>

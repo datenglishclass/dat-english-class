@@ -3,6 +3,7 @@ import { ensureBootstrapped } from "@/lib/bootstrap";
 import { getCurrentUser } from "@/lib/auth";
 import { queryAll, queryOne } from "@/lib/db";
 import { getStreakHubData } from "@/lib/streaks";
+import { syncStudentIelts } from "@/lib/ielts-bridge";
 
 export async function GET() {
   await ensureBootstrapped();
@@ -11,6 +12,9 @@ export async function GET() {
   if (user.role !== "student") {
     return NextResponse.json({ error: "Trang này dành cho học sinh." }, { status: 403 });
   }
+
+  // Reading/Listening scores come from IELTS DAT English (throttled per student)
+  await syncStudentIelts(user.id).catch(() => 0);
 
   const classes = await queryAll(
     `SELECT c.id, c.name, c.target_band, c.schedule_label, u.name as teacher_name, ce.target_band as student_target_band
@@ -26,7 +30,9 @@ export async function GET() {
     `SELECT sa.id as student_assignment_id, sa.status, sa.updated_at, sa.class_id,
             a.id as assignment_id, a.title, a.prompt, a.skill, a.part_or_task, a.due_date, a.created_at,
             a.make_copy_per_student,
+            sa.score, sa.score_total, sa.score_band,
             cl.order_index as lesson_order_index,
+            CASE WHEN cl.track = 'rl' THEN COALESCE(rl.lessons_per_week, 2) ELSE 2 END as lessons_per_week,
             cl.title as lesson_title,
             c.name as class_name,
             (SELECT COUNT(*) FROM submission_versions sv WHERE sv.student_assignment_id = sa.id) as version_count,
@@ -37,6 +43,7 @@ export async function GET() {
      JOIN assignments a ON a.id = sa.assignment_id
      JOIN classes c ON c.id = sa.class_id
      LEFT JOIN class_lessons cl ON cl.id = a.class_lesson_id
+     LEFT JOIN curriculums rl ON rl.id = c.rl_curriculum_id
      WHERE sa.student_id = ?
      ORDER BY COALESCE(cl.order_index, 999) ASC, sa.updated_at DESC`,
     [user.id]
@@ -47,7 +54,10 @@ export async function GET() {
       typeof row.lesson_order_index === "number" ? row.lesson_order_index : null;
     return {
       ...row,
-      week_number: orderIdx !== null ? Math.ceil(orderIdx / 2) : null,
+      week_number:
+        orderIdx !== null
+          ? Math.ceil(orderIdx / Math.max(1, Number(row.lessons_per_week) || 2))
+          : null,
     };
   });
 

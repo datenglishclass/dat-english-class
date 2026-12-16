@@ -15,10 +15,12 @@ export function BulkTaughtBar({
   classId,
   weeks,
   onChanged,
+  track = "ws",
 }: {
   classId: string;
   weeks: Week[];
   onChanged: () => Promise<void>;
+  track?: "ws" | "rl";
 }) {
   const [week, setWeek] = useState("");
   const [busy, setBusy] = useState(false);
@@ -56,7 +58,7 @@ export function BulkTaughtBar({
       confirmLabel: `Đánh dấu ${left} buổi`,
     });
     if (!ok) return;
-    const json = await post({ throughOrderIndex: upTo[upTo.length - 1].order_index });
+    const json = await post({ throughOrderIndex: upTo[upTo.length - 1].order_index, track });
     if (json) setDone({ week: n, changed: json.changed });
   }
 
@@ -67,11 +69,11 @@ export function BulkTaughtBar({
   return (
     <div className="card-soft px-5 py-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
-        <label htmlFor="bulk-week" className="text-sm font-bold text-[#163242]">
+        <label htmlFor={`bulk-week-${track}`} className="text-sm font-bold text-[#163242]">
           Lớp đã dạy đến hết
         </label>
         <select
-          id="bulk-week"
+          id={`bulk-week-${track}`}
           value={week}
           onChange={(e) => setWeek(e.target.value)}
           className="pill-input min-h-11 px-3 py-2 text-sm font-semibold"

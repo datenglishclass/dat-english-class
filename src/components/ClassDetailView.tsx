@@ -25,6 +25,8 @@ import {
   AssignmentStatusBadge,
   LessonStatusBadge,
   SkillBadge,
+  isIeltsSkill,
+  scoreText,
 } from "./StatusBadge";
 import type { LessonStatus } from "@/lib/types";
 import { BulkStudentsModal } from "@/components/BulkStudentsModal";
@@ -32,6 +34,7 @@ import { BulkTaughtBar } from "@/components/BulkTaughtBar";
 import { DangerZone } from "@/components/DangerZone";
 import { DeleteAssignmentButton } from "@/components/DeleteAssignmentButton";
 import { EditAssignmentButton } from "@/components/EditAssignmentButton";
+import { RlAssignModal, RlTrackPanel } from "@/components/ReadingListening";
 
 /** What the teacher can do next with one student's assignment. */
 function gradingAction(status: string): { primary: boolean; label: string } {
@@ -65,6 +68,7 @@ interface ClassLesson {
   review_target_lesson_title: string | null;
   review_needs_scheduling: number;
   history_locked: number;
+  track?: string;
 }
 
 interface StudentRow {
@@ -83,7 +87,7 @@ interface AssignmentRow {
   id: string;
   title: string;
   prompt: string;
-  skill: "speaking" | "writing";
+  skill: string;
   part_or_task: string;
   due_date: string | null;
   lesson_title: string | null;
@@ -97,7 +101,10 @@ interface TrackingRow {
   student_name: string;
   student_avatar_color: string;
   assignment_title: string;
-  skill: "speaking" | "writing";
+  skill: string;
+  score?: number | null;
+  score_total?: number | null;
+  score_band?: string | null;
   part_or_task: string;
   due_date: string | null;
   status: string;
@@ -114,12 +121,17 @@ interface ClassDetailResponse {
     invite_code: string;
     curriculum_name: string | null;
     curriculum_is_demo: number;
+    rl_curriculum_id: string | null;
+    rl_curriculum_name: string | null;
+    rl_lessons_per_week: number | null;
+    ielts_class_code: string;
   };
   lastTaughtLesson: ClassLesson | null;
   nextLesson: ClassLesson | null;
   reviewItems: ClassLesson[];
   actionItems: TrackingRow[];
   lessons: ClassLesson[];
+  rlLessons: ClassLesson[];
   students: StudentRow[];
   assignments: AssignmentRow[];
   trackingRows: TrackingRow[];
@@ -129,6 +141,9 @@ export function ClassDetailView({ classId }: { classId: string }) {
   const [data, setData] = useState<ClassDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<"tracking" | "curriculum" | "students">("tracking");
+  // Which curriculum the progress tab shows: main Writing/Speaking or Reading/Listening
+  const [track, setTrack] = useState<"ws" | "rl">("ws");
+  const [rlAssign, setRlAssign] = useState<{ lessonId?: string } | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
 
   // Filters
@@ -168,18 +183,35 @@ export function ClassDetailView({ classId }: { classId: string }) {
   const [studentMessage, setStudentMessage] = useState("");
   const [newAccount, setNewAccount] = useState<{ name: string; email: string; password: string } | null>(null);
 
-  const loadData = useCallback(async () => {
+  const fetchData = useCallback(async () => {
     const res = await fetch(`/api/classes/${classId}`, { cache: "no-store" });
-    if (res.ok) {
-      const json = (await res.json()) as ClassDetailResponse;
-      setData(json);
-    }
-    setLoading(false);
+    if (!res.ok) return null;
+    const json = (await res.json()) as ClassDetailResponse;
+    setData(json);
+    return json;
   }, [classId]);
+  const loadData = useCallback(async () => {
+    await fetchData();
+    setLoading(false);
+  }, [fetchData]);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    (async () => {
+      const json = await fetchData();
+      setLoading(false);
+      // Reading/Listening scores live on IELTS DAT English: pull them (server throttles to once a minute)
+      const open = json?.trackingRows.some((r) => isIeltsSkill(r.skill) && r.status !== "completed");
+      if (json?.classInfo.ielts_class_code && open) {
+        const r = await fetch(`/api/classes/${classId}/ielts/sync`, { method: "POST" }).catch(() => null);
+        const out = await r?.json().catch(() => null);
+        if (out?.changed) await loadData();
+      }
+    })();
+    if (new URLSearchParams(window.location.search).get("tab") === "rl") {
+      setActiveTab("curriculum");
+      setTrack("rl");
+    }
+  }, [fetchData, loadData, classId]);
 
   function openLessonEditor(lesson: ClassLesson) {
     setActiveTab("curriculum");
@@ -200,18 +232,23 @@ export function ClassDetailView({ classId }: { classId: string }) {
     return title.replace(/^(buổi|lesson)\s*\d+\s*[:.\-–—]\s*/i, "").trim() || title;
   }
 
+  const activeLessons = useMemo(
+    () => (data ? (track === "rl" ? data.rlLessons || [] : data.lessons) : []),
+    [data, track]
+  );
   const lessonWeeks = useMemo(() => {
     if (!data) return [];
+    const perWeek = track === "rl" ? Math.max(1, data.classInfo.rl_lessons_per_week || 2) : 2;
     const groups: Array<{ weekNumber: number; lessons: ClassLesson[] }> = [];
-    data.lessons.forEach((lesson, idx) => {
-      const weekIdx = Math.floor(idx / 2);
+    activeLessons.forEach((lesson, idx) => {
+      const weekIdx = Math.floor(idx / perWeek);
       if (!groups[weekIdx]) {
         groups[weekIdx] = { weekNumber: weekIdx + 1, lessons: [] };
       }
       groups[weekIdx].lessons.push(lesson);
     });
     return groups;
-  }, [data]);
+  }, [data, activeLessons, track]);
 
   async function handleSaveLesson(e: React.FormEvent) {
     e.preventDefault();
@@ -674,6 +711,8 @@ export function ClassDetailView({ classId }: { classId: string }) {
                 <option value="all">Tất cả kỹ năng</option>
                 <option value="speaking">Speaking</option>
                 <option value="writing">Writing</option>
+                <option value="reading">Reading</option>
+                <option value="listening">Listening</option>
               </select>
 
               <select
@@ -776,7 +815,9 @@ export function ClassDetailView({ classId }: { classId: string }) {
                         <SkillBadge skill={row.skill} partOrTask={row.part_or_task} />
                         {row.due_date && <span>Hạn nộp: {row.due_date}</span>}
                         <span>
-                          {row.version_count > 0
+                          {isIeltsSkill(row.skill)
+                            ? scoreText(row) || "Chưa làm"
+                            : row.version_count > 0
                             ? `${row.version_count} bản nộp`
                             : "Chưa có file"}
                         </span>
@@ -787,6 +828,7 @@ export function ClassDetailView({ classId }: { classId: string }) {
                         )}
                       </div>
                     </div>
+                    {isIeltsSkill(row.skill) ? null : (
                     <Link
                       href={`/teacher/grading/${row.student_assignment_id}`}
                       className={`flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full px-4 text-sm font-extrabold transition ${
@@ -798,6 +840,7 @@ export function ClassDetailView({ classId }: { classId: string }) {
                       {action.label}
                       <ArrowRight className="h-4 w-4" />
                     </Link>
+                    )}
                   </li>
                 );
               })
@@ -865,7 +908,9 @@ export function ClassDetailView({ classId }: { classId: string }) {
                         />
                       </td>
                       <td className="py-3.5 pr-4 text-xs font-semibold text-[#527182]">
-                        {row.version_count > 0
+                        {isIeltsSkill(row.skill)
+                          ? scoreText(row) || "Chưa làm"
+                          : row.version_count > 0
                           ? `${row.version_count} bản nộp`
                           : "Chưa có file"}
                         {row.latest_feedback_status === "draft" && (
@@ -878,6 +923,9 @@ export function ClassDetailView({ classId }: { classId: string }) {
                         <AssignmentStatusBadge status={row.status} />
                       </td>
                       <td className="py-3.5 text-right">
+                        {isIeltsSkill(row.skill) ? (
+                          <span className="text-xs font-semibold text-[#6b8796]">Tự chấm</span>
+                        ) : (
                         <Link
                           href={`/teacher/grading/${row.student_assignment_id}`}
                           className={`inline-flex min-h-9 items-center gap-1 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-extrabold transition ${
@@ -888,6 +936,7 @@ export function ClassDetailView({ classId }: { classId: string }) {
                         >
                           {gradingAction(row.status).label}
                         </Link>
+                        )}
                       </td>
                     </tr>
                   ))
@@ -901,13 +950,50 @@ export function ClassDetailView({ classId }: { classId: string }) {
       {/* TAB 2: Class-specific Curriculum Progress — Compact Week-grouped (2 lessons/week) */}
       {activeTab === "curriculum" && (
         <div className="space-y-4">
-          {data.lessons.length > 0 && (
-            <BulkTaughtBar classId={classId} weeks={lessonWeeks} onChanged={loadData} />
+          <div role="tablist" aria-label="Giáo trình" className="inline-flex rounded-full border border-[#d4ecec] bg-white p-1">
+            {([
+              ["ws", `Writing / Speaking (${data.lessons.length})`],
+              ["rl", `Reading / Listening (${(data.rlLessons || []).length})`],
+            ] as const).map(([k, text]) => (
+              <button
+                key={k}
+                type="button"
+                role="tab"
+                aria-selected={track === k}
+                onClick={() => {
+                  setTrack(k);
+                  setExpandedLessonId(null);
+                  setEditingLessonId(null);
+                }}
+                className={`min-h-9 rounded-full px-4 text-sm font-extrabold transition cursor-pointer ${
+                  track === k ? "bg-[#163242] text-white" : "text-[#4c6b7c] hover:text-[#163242]"
+                }`}
+              >
+                {text}
+              </button>
+            ))}
+          </div>
+          {track === "rl" && (
+            <RlTrackPanel
+              classId={classId}
+              rlCurriculumId={data.classInfo.rl_curriculum_id}
+              rlCurriculumName={data.classInfo.rl_curriculum_name}
+              rlLessons={data.rlLessons || []}
+              onChanged={async () => {
+                await loadData();
+              }}
+              onAssign={() => setRlAssign({})}
+            />
           )}
-          {data.lessons.length === 0 ? (
-            <div className="card-soft p-8 text-center text-sm text-[#527182]">
-              Lớp này chưa được gắn giáo trình.
-            </div>
+          {activeLessons.length > 0 && (
+            <BulkTaughtBar key={track} classId={classId} weeks={lessonWeeks} onChanged={loadData} track={track} />
+          )}
+          {activeLessons.length === 0 ? (
+            track === "ws" ? (
+              <div className="card-soft p-8 text-center text-sm text-[#527182]">
+                Lớp này chưa được gắn giáo trình.
+              </div>
+            ) : null
           ) : (
             lessonWeeks.map((week) => {
               const taughtInWeek = week.lessons.filter(
@@ -1055,12 +1141,24 @@ export function ClassDetailView({ classId }: { classId: string }) {
                                 </div>
 
                                 <div className="flex flex-wrap items-center gap-2 shrink-0">
-                                  <Link
-                                    href={`/teacher/classes/${classId}/assignments/new?lessonId=${lesson.id}`}
-                                    className="rounded-full border border-[#cde6e8] bg-white px-3.5 py-1.5 text-xs font-extrabold text-[#163242] hover:border-[#ff9f38]"
-                                  >
-                                    + Giao bài từ buổi này
-                                  </Link>
+                                  {track === "rl" ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => setRlAssign({ lessonId: lesson.id })}
+                                      disabled={!data.classInfo.ielts_class_code}
+                                      title={data.classInfo.ielts_class_code ? undefined : "Nối lớp với IELTS DAT English trước"}
+                                      className="rounded-full border border-[#cde6e8] bg-white px-3.5 py-1.5 text-xs font-extrabold text-[#163242] hover:border-[#ff9f38] disabled:opacity-50 cursor-pointer"
+                                    >
+                                      + Giao bài từ buổi này
+                                    </button>
+                                  ) : (
+                                    <Link
+                                      href={`/teacher/classes/${classId}/assignments/new?lessonId=${lesson.id}`}
+                                      className="rounded-full border border-[#cde6e8] bg-white px-3.5 py-1.5 text-xs font-extrabold text-[#163242] hover:border-[#ff9f38]"
+                                    >
+                                      + Giao bài từ buổi này
+                                    </Link>
+                                  )}
                                   <button
                                     type="button"
                                     onClick={() =>
@@ -1149,7 +1247,7 @@ export function ClassDetailView({ classId }: { classId: string }) {
                                       <option value="">
                                         -- Chưa chọn buổi cụ thể --
                                       </option>
-                                      {data.lessons
+                                      {activeLessons
                                         .filter((l) => l.id !== lesson.id)
                                         .map((l) => (
                                           <option key={l.id} value={l.id}>
@@ -1313,6 +1411,17 @@ export function ClassDetailView({ classId }: { classId: string }) {
       />
 
       {/* MODAL: Create Assignment */}
+      {rlAssign && (
+        <RlAssignModal
+          classId={classId}
+          lessons={data.rlLessons || []}
+          students={data.students.map((st) => ({ id: st.id, name: st.name }))}
+          presetLessonId={rlAssign.lessonId}
+          onClose={() => setRlAssign(null)}
+          onDone={loadData}
+        />
+      )}
+
       {showAssignModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#163242]/45 p-4 backdrop-blur-xs">
           <div className="card-soft w-full max-w-xl p-6 max-h-[92vh] overflow-y-auto">

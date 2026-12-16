@@ -23,8 +23,10 @@ export async function GET() {
   const classes = await queryAll<Record<string, unknown>>(
     `SELECT c.*, cur.name as curriculum_name, cur.is_demo as curriculum_is_demo,
             (SELECT COUNT(*) FROM class_enrollments ce WHERE ce.class_id = c.id) as student_count,
-            (SELECT COUNT(*) FROM class_lessons cl WHERE cl.class_id = c.id) as total_lessons,
-            (SELECT COUNT(*) FROM class_lessons cl WHERE cl.class_id = c.id AND cl.status = 'taught') as taught_lessons,
+            (SELECT COUNT(*) FROM class_lessons cl WHERE cl.class_id = c.id AND cl.track = 'ws') as total_lessons,
+            (SELECT COUNT(*) FROM class_lessons cl WHERE cl.class_id = c.id AND cl.track = 'ws' AND cl.status = 'taught') as taught_lessons,
+            (SELECT COUNT(*) FROM class_lessons cl WHERE cl.class_id = c.id AND cl.track = 'rl') as rl_total_lessons,
+            (SELECT COUNT(*) FROM class_lessons cl WHERE cl.class_id = c.id AND cl.track = 'rl' AND cl.status = 'taught') as rl_taught_lessons,
             (SELECT COUNT(*) FROM class_lessons cl WHERE cl.class_id = c.id AND (length(trim(cl.review_needed_note)) > 0 OR cl.review_needs_scheduling = 1)) as review_count,
             (SELECT COUNT(*) FROM student_assignments sa WHERE sa.class_id = c.id AND sa.status IN ('pending_feedback', 'pending_recheck')) as pending_action_count
      FROM classes c
@@ -39,7 +41,7 @@ export async function GET() {
       const lastTaught = await queryOne(
         `SELECT id, order_index, title, status, taught_date
          FROM class_lessons
-         WHERE class_id = ? AND status IN ('taught', 'partially_taught')
+         WHERE class_id = ? AND track = 'ws' AND status IN ('taught', 'partially_taught')
          ORDER BY order_index DESC
          LIMIT 1`,
         [cls.id as string]
@@ -48,7 +50,7 @@ export async function GET() {
       const nextLesson = await queryOne(
         `SELECT id, order_index, title, status
          FROM class_lessons
-         WHERE class_id = ? AND status IN ('partially_taught', 'not_taught')
+         WHERE class_id = ? AND track = 'ws' AND status IN ('partially_taught', 'not_taught')
          ORDER BY CASE WHEN status = 'partially_taught' THEN 0 ELSE 1 END, order_index ASC
          LIMIT 1`,
         [cls.id as string]
@@ -92,7 +94,7 @@ export async function POST(req: Request) {
   const curriculumId = parsed.data.curriculumId || null;
   if (curriculumId) {
     const owned = await queryOne(
-      "SELECT id FROM curriculums WHERE id = ? AND EXISTS (SELECT 1 FROM users tu WHERE tu.id = ? AND tu.role = 'teacher' AND tu.disabled = 0)",
+      "SELECT id FROM curriculums WHERE id = ? AND track = 'ws' AND EXISTS (SELECT 1 FROM users tu WHERE tu.id = ? AND tu.role = 'teacher' AND tu.disabled = 0)",
       [curriculumId, user.id]
     );
     if (!owned) {

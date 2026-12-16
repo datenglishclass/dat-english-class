@@ -7,7 +7,7 @@ import { execute, queryAll } from "@/lib/db";
 
 const lessonInputSchema = z.object({
   title: z.string().min(1),
-  skill: z.enum(["speaking", "writing", "mixed"]).default("mixed"),
+  skill: z.enum(["speaking", "writing", "mixed", "reading", "listening"]).default("mixed"),
   objectives: z.string().default(""),
   homeworkSuggestion: z.string().default(""),
   materialsUrl: z.string().default(""),
@@ -19,6 +19,9 @@ const createCurriculumSchema = z.object({
   description: z.string().default(""),
   sourceType: z.enum(["manual", "csv", "paste", "document", "demo"]).default("manual"),
   lessons: z.array(lessonInputSchema).min(1),
+  // 'ws' = Writing/Speaking (main), 'rl' = Reading/Listening (runs alongside in a class)
+  track: z.enum(["ws", "rl"]).default("ws"),
+  lessonsPerWeek: z.number().int().min(1).max(4).default(2),
 });
 
 export async function GET() {
@@ -32,7 +35,7 @@ export async function GET() {
   const curriculums = await queryAll(
     `SELECT c.*,
             (SELECT COUNT(*) FROM curriculum_lessons cl WHERE cl.curriculum_id = c.id) as lesson_count,
-            (SELECT COUNT(*) FROM classes cls WHERE cls.curriculum_id = c.id) as class_count
+            (SELECT COUNT(*) FROM classes cls WHERE cls.curriculum_id = c.id OR cls.rl_curriculum_id = c.id) as class_count
      FROM curriculums c
      WHERE EXISTS (SELECT 1 FROM users tu WHERE tu.id = ? AND tu.role = 'teacher' AND tu.disabled = 0)
      ORDER BY c.created_at DESC`,
@@ -66,8 +69,8 @@ export async function POST(req: Request) {
   const id = `curr-${crypto.randomUUID().slice(0, 8)}`;
 
   await execute(
-    `INSERT INTO curriculums (id, teacher_id, name, description, is_demo, source_type, created_at, updated_at)
-     VALUES (?, ?, ?, ?, 0, ?, ?, ?)`,
+    `INSERT INTO curriculums (id, teacher_id, name, description, is_demo, source_type, created_at, updated_at, track, lessons_per_week)
+     VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
     [
       id,
       user.id,
@@ -76,6 +79,8 @@ export async function POST(req: Request) {
       parsed.data.sourceType,
       now,
       now,
+      parsed.data.track,
+      parsed.data.lessonsPerWeek,
     ]
   );
 

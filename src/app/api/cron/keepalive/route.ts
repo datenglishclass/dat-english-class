@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { queryOne } from "@/lib/db";
+import { queryAll, queryOne } from "@/lib/db";
+import { syncIeltsResults } from "@/lib/ielts-bridge";
 import { newestBackupAgeDays, runBackup } from "@/lib/backup";
 import { runDeadlineReminders } from "@/lib/reminders";
 
@@ -28,6 +29,16 @@ export async function GET(req: Request) {
       backup = "failed";
     }
   }
+  // Reading/Listening done on IELTS DAT English: pull scores first so nobody is reminded of work already done
+  let ielts = 0;
+  const linked = await queryAll<{ id: string }>("SELECT id FROM classes WHERE ielts_class_code <> ''");
+  for (const c of linked) {
+    try {
+      ielts += (await syncIeltsResults(c.id, { force: true })).changed;
+    } catch (err) {
+      console.error("ielts sync failed", c.id, err);
+    }
+  }
   let reminders: { students: number; sent: number } | string = { students: 0, sent: 0 };
   try {
     reminders = await runDeadlineReminders();
@@ -35,5 +46,5 @@ export async function GET(req: Request) {
     console.error("deadline reminders failed", err);
     reminders = "failed";
   }
-  return NextResponse.json({ ok: true, users: Number(row?.n ?? 0), backup, reminders });
+  return NextResponse.json({ ok: true, users: Number(row?.n ?? 0), backup, reminders, ielts });
 }

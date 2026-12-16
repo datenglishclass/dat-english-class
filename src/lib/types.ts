@@ -1,7 +1,7 @@
 export type UserRole = "teacher" | "student";
 
-export type Skill = "speaking" | "writing";
-export type LessonSkill = "speaking" | "writing" | "mixed";
+export type Skill = "speaking" | "writing" | "reading" | "listening";
+export type LessonSkill = "speaking" | "writing" | "mixed" | "reading" | "listening";
 export type LessonStatus = "not_taught" | "partially_taught" | "taught";
 
 export type AssignmentStatus =

@@ -19,7 +19,8 @@ import {
   Target,
   Upload,
 } from "lucide-react";
-import { AssignmentStatusBadge, SkillBadge } from "./StatusBadge";
+import { AssignmentStatusBadge, SkillBadge, isIeltsSkill } from "./StatusBadge";
+import { StudentIeltsTask } from "./ReadingListening";
 import {
   HighlightedEssay,
   SmoothAudioPlayer,
@@ -36,10 +37,15 @@ interface StudentAssignmentData {
     make_copy_per_student?: number;
     title: string;
     prompt: string;
-    skill: "speaking" | "writing";
+    skill: "speaking" | "writing" | "reading" | "listening";
     part_or_task: string;
     due_date: string | null;
     class_name: string;
+    score?: number | null;
+    score_total?: number | null;
+    score_band?: string | null;
+    scored_at?: string | null;
+    ielts_linked?: number;
   };
   versions: Array<{
     id: string;
@@ -214,6 +220,49 @@ export function StudentAssignmentView({
     versions.length > 0 ? versions[versions.length - 1] : null;
   const latestFeedback =
     feedbacks.length > 0 ? feedbacks[feedbacks.length - 1] : null;
+
+  if (isIeltsSkill(detail.skill)) {
+    return (
+      <div className="max-w-3xl mx-auto space-y-4 pb-10">
+        <div className="flex items-center justify-between gap-2">
+          <Link
+            href="/student"
+            className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#cde6e8] px-3.5 py-1.5 text-xs font-extrabold text-[#163242] hover:border-[#2ec4b6] transition"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> Quay lại danh sách bài
+          </Link>
+          <AssignmentStatusBadge status={detail.status} />
+        </div>
+        <div className="card-soft p-5 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <SkillBadge skill={detail.skill} partOrTask={detail.part_or_task} />
+            <span className="text-xs font-semibold text-[#5c7b8c]">
+              {detail.class_name}
+              {detail.due_date ? ` · Hạn: ${detail.due_date}` : ""}
+            </span>
+          </div>
+          <h1 className="text-lg sm:text-xl font-extrabold text-[#163242]">{detail.title}</h1>
+          {detail.prompt && (
+            <p className="whitespace-pre-line text-sm leading-relaxed text-[#355464]">
+              <b className="text-[#163242]">Thầy cô dặn: </b>
+              {detail.prompt}
+            </p>
+          )}
+        </div>
+        <StudentIeltsTask
+          saId={detail.id}
+          status={detail.status}
+          linked={Boolean(detail.ielts_linked)}
+          score={detail.score ?? null}
+          scoreTotal={detail.score_total ?? null}
+          scoreBand={detail.score_band ?? null}
+          scoredAt={detail.scored_at ?? null}
+          skill={detail.skill}
+          onRefresh={loadData}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-3xl mx-auto space-y-4 pb-10">

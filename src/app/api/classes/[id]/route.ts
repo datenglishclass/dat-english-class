@@ -27,14 +27,16 @@ export async function GET(
   }
 
   const classInfo = await queryOne(
-    `SELECT c.*, cur.name as curriculum_name, cur.is_demo as curriculum_is_demo
+    `SELECT c.*, cur.name as curriculum_name, cur.is_demo as curriculum_is_demo,
+            rl.name as rl_curriculum_name, rl.lessons_per_week as rl_lessons_per_week
      FROM classes c
      LEFT JOIN curriculums cur ON cur.id = c.curriculum_id
+     LEFT JOIN curriculums rl ON rl.id = c.rl_curriculum_id
      WHERE c.id = ?`,
     [id]
   );
 
-  const lessons = await queryAll<Record<string, unknown>>(
+  const allLessons = await queryAll<Record<string, unknown>>(
     `SELECT cl.*, target.title as review_target_lesson_title, target.order_index as review_target_order_index
      FROM class_lessons cl
      LEFT JOIN class_lessons target ON target.id = cl.review_target_lesson_id
@@ -42,11 +44,14 @@ export async function GET(
      ORDER BY cl.order_index ASC`,
     [id]
   );
+  // 'ws' = main Writing/Speaking curriculum, 'rl' = Reading/Listening running alongside
+  const lessons = allLessons.filter((l) => l.track !== "rl");
+  const rlLessons = allLessons.filter((l) => l.track === "rl");
 
   const lastTaughtLesson =
     (await queryOne(
       `SELECT * FROM class_lessons
-       WHERE class_id = ? AND status IN ('taught', 'partially_taught')
+       WHERE class_id = ? AND track = 'ws' AND status IN ('taught', 'partially_taught')
        ORDER BY order_index DESC
        LIMIT 1`,
       [id]
@@ -55,13 +60,13 @@ export async function GET(
   const nextLesson =
     (await queryOne(
       `SELECT * FROM class_lessons
-       WHERE class_id = ? AND status IN ('partially_taught', 'not_taught')
+       WHERE class_id = ? AND track = 'ws' AND status IN ('partially_taught', 'not_taught')
        ORDER BY CASE WHEN status = 'partially_taught' THEN 0 ELSE 1 END, order_index ASC
        LIMIT 1`,
       [id]
     )) ?? null;
 
-  const reviewItems = lessons.filter(
+  const reviewItems = allLessons.filter(
     (l) =>
       (typeof l.review_needed_note === "string" &&
         l.review_needed_note.trim().length > 0) ||
@@ -95,6 +100,7 @@ export async function GET(
     `SELECT sa.id as student_assignment_id, sa.assignment_id, sa.student_id, sa.status, sa.updated_at,
             u.name as student_name, u.avatar_color as student_avatar_color,
             a.title as assignment_title, a.skill, a.part_or_task, a.due_date, a.student_id as individual_student_id,
+            sa.score, sa.score_total, sa.score_band, sa.scored_at,
             (SELECT COUNT(*) FROM submission_versions sv WHERE sv.student_assignment_id = sa.id) as version_count,
             (SELECT f.status FROM feedbacks f WHERE f.student_assignment_id = sa.id ORDER BY f.updated_at DESC LIMIT 1) as latest_feedback_status
      FROM student_assignments sa
@@ -116,6 +122,7 @@ export async function GET(
     reviewItems,
     actionItems,
     lessons,
+    rlLessons,
     students,
     assignments,
     trackingRows,

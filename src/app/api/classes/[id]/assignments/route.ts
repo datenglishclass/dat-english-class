@@ -7,20 +7,52 @@ import { execute, queryAll, queryOne } from "@/lib/db";
 import { notifyEach } from "@/lib/push";
 import { formatDueVi } from "@/lib/reminders";
 import { autoDocTitle, docUrlSchema, studentDocUrl as docUrlFor } from "@/lib/assignment-doc";
+import {
+  BridgeError,
+  IELTS_MODES,
+  listIeltsTests,
+  modeLabel,
+  skillOfTest,
+} from "@/lib/ielts-bridge";
+
+const targetFields = {
+  dueDate: z.string().nullable().optional(),
+  classLessonId: z.string().nullable().optional(),
+  studentId: z.string().nullable().optional(),
+  studentIds: z.array(z.string()).optional(),
+};
 
 const createAssignmentSchema = z.object({
   title: z.string().min(2),
   prompt: z.string().min(3),
   skill: z.enum(["speaking", "writing"]),
   partOrTask: z.string().min(2),
-  dueDate: z.string().nullable().optional(),
-  classLessonId: z.string().nullable().optional(),
-  studentId: z.string().nullable().optional(),
-  studentIds: z.array(z.string()).optional(),
   templateDocUrl: docUrlSchema.optional().default(""),
   templateDocTitle: z.string().optional().default(""),
   makeCopyPerStudent: z.boolean().optional().default(false),
+  ...targetFields,
 });
+
+// Reading/Listening: the work happens on IELTS DAT English, so it is a test + part, not a doc.
+const createRlSchema = z.object({
+  skill: z.enum(["reading", "listening"]),
+  ieltsTestId: z.string().min(1).max(160),
+  ieltsMode: z.enum(IELTS_MODES),
+  title: z.string().max(200).optional().default(""),
+  prompt: z.string().max(4000).optional().default(""),
+  ...targetFields,
+});
+
+type Prepared = {
+  title: string;
+  prompt: string;
+  skill: string;
+  partOrTask: string;
+  templateDocUrl: string;
+  templateDocTitle: string;
+  makeCopy: boolean;
+  ielts: { testId: string; mode: string; title: string } | null;
+};
 
 export async function POST(
   req: Request,
@@ -37,60 +69,131 @@ export async function POST(
     return NextResponse.json({ error: "Bạn không quản lý lớp này." }, { status: 403 });
   }
 
-  const body = await req.json();
-  const parsed = createAssignmentSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: "Vui lòng nhập đầy đủ tiêu đề, đề bài, kỹ năng và Part/Task." },
-      { status: 400 }
+  const body = await req.json().catch(() => null);
+  const isRl = Boolean(body && (body.skill === "reading" || body.skill === "listening"));
+
+  let prep: Prepared;
+  let data: z.infer<typeof createRlSchema> | z.infer<typeof createAssignmentSchema>;
+  if (isRl) {
+    const parsed = createRlSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Vui lòng chọn đề và phần cần làm." }, { status: 400 });
+    }
+    const d = parsed.data;
+    data = d;
+    const cls = await queryOne<{ ielts_class_code: string }>(
+      "SELECT ielts_class_code FROM classes WHERE id = ?",
+      [classId]
     );
+    if (!cls?.ielts_class_code) {
+      return NextResponse.json(
+        { error: "Lớp này chưa nối với IELTS DAT English. Nối lớp ở tab Giáo trình → Reading/Listening trước." },
+        { status: 409 }
+      );
+    }
+    let tests;
+    try {
+      tests = await listIeltsTests(cls.ielts_class_code);
+    } catch (e) {
+      const msg = e instanceof BridgeError ? e.message : "Không lấy được danh sách đề.";
+      return NextResponse.json({ error: msg }, { status: 502 });
+    }
+    const test = tests.find((t) => t.id === d.ieltsTestId);
+    if (!test) {
+      return NextResponse.json({ error: "Không còn đề này bên IELTS DAT English." }, { status: 404 });
+    }
+    const skill = skillOfTest(test);
+    if (skill !== d.skill) {
+      return NextResponse.json(
+        { error: `Đề này là bài ${skill === "listening" ? "Listening" : "Reading"}.` },
+        { status: 400 }
+      );
+    }
+    const part = d.ieltsMode === "full" ? null : test.passages.find((p) => `p${p.n}` === d.ieltsMode);
+    if (d.ieltsMode !== "full" && !part) {
+      return NextResponse.json({ error: "Đề này không có phần đó." }, { status: 400 });
+    }
+    const label = modeLabel(skill, d.ieltsMode, test.passages.length);
+    const autoTitle =
+      `${test.title} · ${part ? label : "Full test"}` +
+      (part?.title && skill === "reading" ? ` (${part.title})` : "");
+    prep = {
+      title: d.title.trim() || autoTitle.slice(0, 200),
+      prompt: d.prompt.trim(),
+      skill,
+      partOrTask: label,
+      templateDocUrl: "",
+      templateDocTitle: "",
+      makeCopy: false,
+      ielts: { testId: test.id, mode: d.ieltsMode, title: test.title },
+    };
+  } else {
+    const parsed = createAssignmentSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Vui lòng nhập đầy đủ tiêu đề, đề bài, kỹ năng và Part/Task." },
+        { status: 400 }
+      );
+    }
+    const d = parsed.data;
+    data = d;
+    const templateDocUrl = d.templateDocUrl.trim();
+    prep = {
+      title: d.title.trim(),
+      prompt: d.prompt.trim(),
+      skill: d.skill,
+      partOrTask: d.partOrTask.trim(),
+      templateDocUrl,
+      templateDocTitle:
+        d.templateDocTitle.trim() || (templateDocUrl ? autoDocTitle(d.title.trim()) : ""),
+      makeCopy: Boolean(d.makeCopyPerStudent && templateDocUrl),
+      ielts: null,
+    };
   }
 
   const now = new Date().toISOString();
   const assignmentId = `asg-${crypto.randomUUID().slice(0, 8)}`;
 
   const individualStudentId =
-    parsed.data.studentIds && parsed.data.studentIds.length === 1
-      ? parsed.data.studentIds[0]
-      : parsed.data.studentId || null;
-
-  const templateDocUrl = parsed.data.templateDocUrl.trim();
-  const templateDocTitle =
-    parsed.data.templateDocTitle.trim() ||
-    (templateDocUrl ? autoDocTitle(parsed.data.title.trim()) : "");
-  const makeCopy = Boolean(parsed.data.makeCopyPerStudent && templateDocUrl);
+    data.studentIds && data.studentIds.length === 1
+      ? data.studentIds[0]
+      : data.studentId || null;
 
   await execute(
     `INSERT INTO assignments
-     (id, class_id, class_lesson_id, student_id, title, prompt, skill, part_or_task, due_date, template_doc_url, template_doc_title, make_copy_per_student, created_by, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     (id, class_id, class_lesson_id, student_id, title, prompt, skill, part_or_task, due_date, template_doc_url, template_doc_title, make_copy_per_student, created_by, created_at,
+      ielts_test_id, ielts_mode, ielts_test_title)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       assignmentId,
       classId,
-      parsed.data.classLessonId || null,
+      data.classLessonId || null,
       individualStudentId,
-      parsed.data.title.trim(),
-      parsed.data.prompt.trim(),
-      parsed.data.skill,
-      parsed.data.partOrTask.trim(),
-      parsed.data.dueDate || null,
-      templateDocUrl,
-      templateDocTitle,
-      makeCopy ? 1 : 0,
+      prep.title,
+      prep.prompt,
+      prep.skill,
+      prep.partOrTask,
+      data.dueDate || null,
+      prep.templateDocUrl,
+      prep.templateDocTitle,
+      prep.makeCopy ? 1 : 0,
       user.id,
       now,
+      prep.ielts?.testId ?? "",
+      prep.ielts?.mode ?? "",
+      prep.ielts?.title ?? "",
     ]
   );
 
   let targetStudents: Array<{ student_id: string; name: string }> = [];
-  if (parsed.data.studentIds && parsed.data.studentIds.length > 0) {
-    const placeholders = parsed.data.studentIds.map(() => "?").join(",");
+  if (data.studentIds && data.studentIds.length > 0) {
+    const placeholders = data.studentIds.map(() => "?").join(",");
     targetStudents = await queryAll<{ student_id: string; name: string }>(
       `SELECT ce.student_id, u.name
        FROM class_enrollments ce
        JOIN users u ON u.id = ce.student_id
        WHERE ce.class_id = ? AND ce.student_id IN (${placeholders})`,
-      [classId, ...parsed.data.studentIds]
+      [classId, ...data.studentIds]
     );
   } else if (individualStudentId) {
     const row = await queryOne<{ student_id: string; name: string }>(
@@ -108,12 +211,12 @@ export async function POST(
     );
   }
 
-  const dueText = parsed.data.dueDate ? formatDueVi(parsed.data.dueDate) : "";
+  const dueText = data.dueDate ? formatDueVi(data.dueDate) : "";
   const createdIds: string[] = [];
   const pushes: Parameters<typeof notifyEach>[0] = [];
   for (const s of targetStudents) {
     const saId = `sa-${crypto.randomUUID().slice(0, 8)}`;
-    const studentDocUrl = docUrlFor(templateDocUrl, makeCopy, s.name, parsed.data.title.trim());
+    const studentDocUrl = docUrlFor(prep.templateDocUrl, prep.makeCopy, s.name, prep.title);
     await execute(
       `INSERT INTO student_assignments (id, assignment_id, student_id, class_id, status, student_doc_url, updated_at)
        VALUES (?, ?, ?, ?, 'not_submitted', ?, ?)
@@ -124,10 +227,8 @@ export async function POST(
     pushes.push({
       userId: s.student_id,
       payload: {
-        title: "Bài tập mới",
-        body: dueText
-          ? `${parsed.data.title.trim()} · hạn ${dueText}`
-          : parsed.data.title.trim(),
+        title: prep.ielts ? `Bài ${prep.skill === "listening" ? "Listening" : "Reading"} mới` : "Bài tập mới",
+        body: dueText ? `${prep.title} · hạn ${dueText}` : prep.title,
         url: `/student/assignments/${saId}`,
         tag: `assignment-${assignmentId}`,
       },

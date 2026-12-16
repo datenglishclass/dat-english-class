@@ -16,7 +16,7 @@ import {
   MessageSquareHeart,
   Trophy,
 } from "lucide-react";
-import { AssignmentStatusBadge, SkillBadge } from "./StatusBadge";
+import { AssignmentStatusBadge, SkillBadge, scoreText } from "./StatusBadge";
 
 interface StudentAssignmentCard {
   student_assignment_id: string;
@@ -26,10 +26,13 @@ interface StudentAssignmentCard {
   lesson_title: string | null;
   week_number: number | null;
   title: string;
-  skill: "speaking" | "writing";
+  skill: string;
   part_or_task: string;
   due_date: string | null;
   make_copy_per_student?: number;
+  score?: number | null;
+  score_total?: number | null;
+  score_band?: string | null;
   version_count: number;
   latest_goal: string | null;
   latest_feedback_sent_at: string | null;
@@ -591,7 +594,13 @@ export function StudentHomeView() {
                               </span>
                             )}
                           </div>
-                          <AssignmentStatusBadge status={item.status} />
+                          {scoreText(item) ? (
+                            <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-extrabold text-emerald-700">
+                              {scoreText(item)}
+                            </span>
+                          ) : (
+                            <AssignmentStatusBadge status={item.status} />
+                          )}
                         </div>
 
                         <h3 className="mt-2.5 text-base font-extrabold text-[#163242]">

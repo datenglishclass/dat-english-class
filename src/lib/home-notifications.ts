@@ -147,8 +147,9 @@ async function getTeacherNotifications(
     review_needed_note: string;
     review_needs_scheduling: number;
     class_name: string;
+    track: string;
   }>(
-    `SELECT cl.id, cl.class_id, cl.order_index, cl.title, cl.status,
+    `SELECT cl.id, cl.class_id, cl.order_index, cl.title, cl.status, cl.track,
             cl.review_needed_note, cl.review_needs_scheduling, c.name AS class_name
      FROM class_lessons cl
      JOIN classes c ON c.id = cl.class_id
@@ -163,7 +164,10 @@ async function getTeacherNotifications(
 
   if (reviewLessons.length > 0) {
     const lesson = reviewLessons[0];
-    const weekNum = Math.ceil(lesson.order_index / 2);
+    const where =
+      lesson.track === "rl"
+        ? `Reading/Listening · Buổi ${lesson.order_index}`
+        : `Tuần ${Math.ceil(lesson.order_index / 2)} · Buổi ${lesson.order_index}`;
     cards.push({
       id: `teacher-review-${lesson.id}`,
       badge:
@@ -171,7 +175,7 @@ async function getTeacherNotifications(
           ? "Cần xếp lịch ôn"
           : "Cần ôn lại bài",
       tone: "blue",
-      title: `Tuần ${weekNum} · Buổi ${lesson.order_index} (${lesson.class_name.split("·")[0].replace("Intensive", "").trim()})`,
+      title: `${where} (${lesson.class_name.split("·")[0].replace("Intensive", "").trim()})`,
       subtitle: truncateText(lesson.review_needed_note || lesson.title, 50),
       href: `/teacher/classes/${lesson.class_id}`,
       meta: `Buổi ${lesson.order_index}`,
@@ -241,8 +245,8 @@ async function getTeacherNotifications(
     }>(
       `SELECT c.id, c.name, c.schedule_label,
               (SELECT COUNT(*) FROM class_enrollments ce WHERE ce.class_id = c.id) AS student_count,
-              (SELECT COUNT(*) FROM class_lessons cl WHERE cl.class_id = c.id AND cl.status = 'taught') AS taught_count,
-              (SELECT COUNT(*) FROM class_lessons cl WHERE cl.class_id = c.id) AS total_lessons
+              (SELECT COUNT(*) FROM class_lessons cl WHERE cl.class_id = c.id AND cl.track = 'ws' AND cl.status = 'taught') AS taught_count,
+              (SELECT COUNT(*) FROM class_lessons cl WHERE cl.class_id = c.id AND cl.track = 'ws') AS total_lessons
        FROM classes c
        WHERE EXISTS (SELECT 1 FROM users tu WHERE tu.id = ? AND tu.role = 'teacher' AND tu.disabled = 0)
        ORDER BY c.created_at DESC
@@ -472,10 +476,10 @@ async function getStudentNotifications(
     }>(
       `SELECT c.id, c.name, c.schedule_label, ce.target_band,
               (SELECT cl.order_index FROM class_lessons cl
-               WHERE cl.class_id = c.id AND cl.status != 'taught'
+               WHERE cl.class_id = c.id AND cl.track = 'ws' AND cl.status != 'taught'
                ORDER BY cl.order_index ASC LIMIT 1) AS next_order,
               (SELECT cl.title FROM class_lessons cl
-               WHERE cl.class_id = c.id AND cl.status != 'taught'
+               WHERE cl.class_id = c.id AND cl.track = 'ws' AND cl.status != 'taught'
                ORDER BY cl.order_index ASC LIMIT 1) AS next_title
        FROM class_enrollments ce
        JOIN classes c ON c.id = ce.class_id

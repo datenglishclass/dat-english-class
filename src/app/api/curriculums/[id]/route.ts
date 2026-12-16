@@ -8,12 +8,13 @@ import { execute, queryAll, queryOne } from "@/lib/db";
 const updateSchema = z.object({
   name: z.string().min(2).optional(),
   description: z.string().optional(),
+  lessonsPerWeek: z.number().int().min(1).max(4).optional(),
   lessons: z
     .array(
       z.object({
         id: z.string().optional(),
         title: z.string().min(1),
-        skill: z.enum(["speaking", "writing", "mixed"]).default("mixed"),
+        skill: z.enum(["speaking", "writing", "mixed", "reading", "listening"]).default("mixed"),
         objectives: z.string().default(""),
         homeworkSuggestion: z.string().default(""),
         materialsUrl: z.string().default(""),
@@ -50,8 +51,8 @@ export async function GET(
   );
 
   const linkedClasses = await queryAll(
-    "SELECT id, name, target_band, schedule_label FROM classes WHERE curriculum_id = ? AND EXISTS (SELECT 1 FROM users tu WHERE tu.id = ? AND tu.role = 'teacher' AND tu.disabled = 0)",
-    [id, user.id]
+    "SELECT id, name, target_band, schedule_label FROM classes WHERE (curriculum_id = ? OR rl_curriculum_id = ?) AND EXISTS (SELECT 1 FROM users tu WHERE tu.id = ? AND tu.role = 'teacher' AND tu.disabled = 0)",
+    [id, id, user.id]
   );
 
   return NextResponse.json({ curriculum, lessons, linkedClasses });
@@ -69,8 +70,8 @@ export async function DELETE(
   }
   const { id } = await context.params;
   const classes = await queryAll<{ name: string }>(
-    "SELECT name FROM classes WHERE curriculum_id = ? ORDER BY name",
-    [id]
+    "SELECT name FROM classes WHERE curriculum_id = ? OR rl_curriculum_id = ? ORDER BY name",
+    [id, id]
   );
   if (classes.length > 0) {
     return NextResponse.json(
@@ -122,11 +123,19 @@ export async function PATCH(
       [parsed.data.name ?? null, parsed.data.description ?? null, now, id]
     );
   }
+  if (parsed.data.lessonsPerWeek !== undefined) {
+    await execute("UPDATE curriculums SET lessons_per_week = ?, updated_at = ? WHERE id = ?", [
+      parsed.data.lessonsPerWeek,
+      now,
+      id,
+    ]);
+  }
 
   if (parsed.data.lessons) {
-    const linkedClasses = await queryAll<{ id: string }>(
-      "SELECT id FROM classes WHERE curriculum_id = ?",
-      [id]
+    const linkedClasses = await queryAll<{ id: string; track: string }>(
+      `SELECT id, CASE WHEN rl_curriculum_id = ? THEN 'rl' ELSE 'ws' END as track
+       FROM classes WHERE curriculum_id = ? OR rl_curriculum_id = ?`,
+      [id, id, id]
     );
 
     const existingLessons = await queryAll<{ id: string }>(
@@ -206,8 +215,8 @@ export async function PATCH(
           await execute(
             `INSERT INTO class_lessons
              (id, class_id, curriculum_lesson_id, order_index, title, skill, objectives, homework_suggestion, materials_url, materials_label,
-              status, taught_date, teacher_private_note, review_needed_note, review_target_lesson_id, review_needs_scheduling, history_locked, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'not_taught', NULL, '', '', NULL, 0, 0, ?)`,
+              status, taught_date, teacher_private_note, review_needed_note, review_target_lesson_id, review_needs_scheduling, history_locked, updated_at, track)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'not_taught', NULL, '', '', NULL, 0, 0, ?, ?)`,
             [
               `cl-${crypto.randomUUID().slice(0, 8)}`,
               cls.id,
@@ -220,6 +229,7 @@ export async function PATCH(
               l.materialsUrl.trim(),
               l.materialsLabel.trim(),
               now,
+              cls.track,
             ]
           );
         }

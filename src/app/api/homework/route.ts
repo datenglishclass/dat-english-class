@@ -10,8 +10,9 @@ interface RawAssignment {
   class_lesson_id: string | null;
   lesson_order_index: number | null;
   lesson_title: string | null;
+  lessons_per_week: number | null;
   title: string;
-  skill: "speaking" | "writing";
+  skill: string;
   part_or_task: string;
   due_date: string | null;
   created_at: string;
@@ -51,10 +52,12 @@ export async function GET() {
   const assignments = await queryAll<RawAssignment>(
     `SELECT a.id, a.class_id, c.name as class_name, a.class_lesson_id,
             cl.order_index as lesson_order_index, cl.title as lesson_title,
+            CASE WHEN cl.track = 'rl' THEN COALESCE(rl.lessons_per_week, 2) ELSE 2 END as lessons_per_week,
             a.title, a.skill, a.part_or_task, a.due_date, a.created_at
      FROM assignments a
      JOIN classes c ON c.id = a.class_id
      LEFT JOIN class_lessons cl ON cl.id = a.class_lesson_id
+     LEFT JOIN curriculums rl ON rl.id = c.rl_curriculum_id
      WHERE EXISTS (SELECT 1 FROM users tu WHERE tu.id = ? AND tu.role = 'teacher' AND tu.disabled = 0)
      ORDER BY COALESCE(cl.order_index, 999) ASC, a.created_at DESC`,
     [user.id]
@@ -63,7 +66,7 @@ export async function GET() {
   const studentRows = await queryAll<RawStudentRow>(
     `SELECT sa.id as student_assignment_id, sa.assignment_id, sa.student_id,
             u.name as student_name, u.avatar_color as student_avatar_color,
-            sa.status, sa.updated_at,
+            sa.status, sa.updated_at, sa.score, sa.score_total, sa.score_band,
             (SELECT COUNT(*) FROM submission_versions sv WHERE sv.student_assignment_id = sa.id) as version_count
      FROM student_assignments sa
      JOIN classes c ON c.id = sa.class_id
@@ -91,7 +94,7 @@ export async function GET() {
 
     const weekNumber =
       a.lesson_order_index !== null
-        ? Math.ceil(a.lesson_order_index / 2)
+        ? Math.ceil(a.lesson_order_index / Math.max(1, Number(a.lessons_per_week) || 2))
         : null;
 
     return {

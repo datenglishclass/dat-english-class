@@ -15,7 +15,8 @@ const PARTS: Record<string, string[]> = {
 
 const patchSchema = z.object({
   title: z.string().trim().min(2).max(200),
-  prompt: z.string().trim().min(3),
+  // Reading/Listening may have no note: checked below per skill
+  prompt: z.string().trim().max(8000),
   dueDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -79,6 +80,8 @@ export async function GET(_req: Request, context: { params: Promise<{ id: string
     makeCopy: row.template_doc_url
       ? Number(row.make_copy_per_student) === 1
       : row.skill === "writing",
+    // Reading/Listening: the test and part are fixed; only title, note and due date change
+    ielts: row.skill === "reading" || row.skill === "listening",
   });
 }
 
@@ -99,11 +102,15 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     );
   }
   const { title, prompt, dueDate, notify } = parsed.data;
-  const partOrTask = parsed.data.partOrTask ?? row.part_or_task;
+  const ielts = row.skill === "reading" || row.skill === "listening";
+  if (!ielts && prompt.length < 3) {
+    return NextResponse.json({ error: "Cần có tiêu đề, đề bài và hạn nộp đúng dạng ngày." }, { status: 400 });
+  }
+  const partOrTask = ielts ? row.part_or_task : parsed.data.partOrTask ?? row.part_or_task;
   if (partOrTask !== row.part_or_task && !PARTS[row.skill]?.includes(partOrTask)) {
     return NextResponse.json({ error: "Part/Task không hợp với kỹ năng của bài." }, { status: 400 });
   }
-  const docUrl = parsed.data.docUrl ?? row.template_doc_url;
+  const docUrl = ielts ? "" : parsed.data.docUrl ?? row.template_doc_url;
   const makeCopy =
     docUrl !== "" && (parsed.data.makeCopy ?? Number(row.make_copy_per_student) === 1);
   const oldDocTitle =
