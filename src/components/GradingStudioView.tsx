@@ -41,6 +41,13 @@ import {
   type RecheckOutcome,
 } from "@/lib/types";
 
+const SKILL_NAME: Record<string, string> = {
+  speaking: "Speaking",
+  writing: "Writing",
+  reading: "Reading",
+  listening: "Listening",
+};
+
 interface SubmissionVersion {
   id: string;
   version_number: number;
@@ -81,9 +88,11 @@ interface GradingPayload {
     make_copy_per_student?: number;
     title: string;
     prompt: string;
-    skill: "speaking" | "writing";
+    skill: "speaking" | "writing" | "reading" | "listening";
     part_or_task: string;
     due_date: string | null;
+    score?: number | null;
+    score_total?: number | null;
     student_name: string;
     student_avatar_color: string;
     class_name: string;
@@ -194,16 +203,23 @@ export function GradingStudioView({
         setExistingFeedbackFileId(existingDraft.feedback_file_id || null);
         setExistingFeedbackFileName(existingDraft.feedback_file_name || null);
       } else {
+        const rl = json.detail.skill === "reading" || json.detail.skill === "listening";
+        const d = json.detail;
         setEditingFeedbackId(undefined);
         setStrengths("");
         setAreasToImprove("");
         setNextActionGoal("");
         setAnchors([]);
-        setCriteriaScores({});
-        setRequireRevision(true);
+        // Reading/Listening: start from the score already given, if any
+        setCriteriaScores(
+          rl && typeof d.score === "number" && typeof d.score_total === "number"
+            ? { correct: String(d.score), total: String(d.score_total) }
+            : {}
+        );
+        setRequireRevision(!rl);
         setRecheckOutcome("");
         setPrivateNote("");
-        setShowScores(false);
+        setShowScores(rl);
         setShowPrivateNote(false);
         setFeedbackDocFile(null);
         setExistingFeedbackFileId(null);
@@ -249,10 +265,33 @@ export function GradingStudioView({
       setSaving(true);
       setToast("");
 
+      // Reading/Listening: number of correct answers out of the total, both or neither
+      const rl = data.detail.skill === "reading" || data.detail.skill === "listening";
+      let rlScore: { correct: number; total: number } | null = null;
+      if (rl) {
+        const c = (criteriaScores.correct ?? "").trim();
+        const t = (criteriaScores.total ?? "").trim();
+        if (c !== "" || t !== "") {
+          const correct = Number(c);
+          const total = Number(t);
+          if (c === "" || t === "" || !Number.isInteger(correct) || !Number.isInteger(total)) {
+            setSaving(false);
+            setToast("Nhập cả số câu đúng và tổng số câu (số nguyên).");
+            return false;
+          }
+          if (total < 1 || correct < 0 || correct > total) {
+            setSaving(false);
+            setToast("Số câu đúng phải từ 0 tới tổng số câu.");
+            return false;
+          }
+          rlScore = { correct, total };
+        }
+      }
+
       // Convert criteria scores: empty string -> null (NEVER 0!)
       const parsedScores: Record<string, number | null> = {};
       let hasScore = false;
-      for (const [k, raw] of Object.entries(criteriaScores)) {
+      for (const [k, raw] of Object.entries(rl ? {} : criteriaScores)) {
         const trimmed = raw.trim();
         if (trimmed === "") {
           parsedScores[k] = null;
@@ -279,6 +318,7 @@ export function GradingStudioView({
         nextActionGoal,
         anchors,
         criteriaScores: hasScore ? parsedScores : null,
+        rlScore,
         requireRevision,
         recheckOutcome: recheckOutcome || null,
         teacherPrivateNote: privateNote,
@@ -409,6 +449,7 @@ export function GradingStudioView({
 
   const { detail, versions, feedbacks, latestSkillGoal, siblings } = data;
   const isSpeaking = detail.skill === "speaking";
+  const isRlDocs = detail.skill === "reading" || detail.skill === "listening";
   const criteriaList = isSpeaking ? SPEAKING_CRITERIA : WRITING_CRITERIA;
   const currentIdx = siblings.findIndex((s) => s.id === detail.id);
   const nextSibling =
@@ -860,7 +901,7 @@ export function GradingStudioView({
             </span>
             <div className="min-w-0 text-xs">
               <p className="font-extrabold uppercase tracking-wider text-[12px] text-[#c25e00]">
-                Mục tiêu gần nhất ({isSpeaking ? "Speaking" : "Writing"})
+                Mục tiêu gần nhất ({SKILL_NAME[detail.skill] ?? "Writing"})
               </p>
               {latestSkillGoal ? (
                 <p className="mt-0.5 text-xs font-bold text-[#163242] leading-snug">
@@ -997,6 +1038,8 @@ export function GradingStudioView({
                   placeholder={
                     isSpeaking
                       ? "VD: Ở 0:42, em nói rất thích địa điểm nhưng chưa giải thích vì sao..."
+                      : isRlDocs
+                      ? "VD: Sai 3 câu True/False/Not Given vì nhầm NOT GIVEN với FALSE..."
                       : "VD: Body 1 chuyển từ học online linh hoạt sang học hiệu quả hơn mà thiếu bước giải thích..."
                   }
                   className="pill-input w-full px-3.5 py-2 text-sm leading-relaxed"
@@ -1098,6 +1141,8 @@ export function GradingStudioView({
                   placeholder={
                     isSpeaking
                       ? "VD: Thu lại đoạn 30–45 giây, thêm một lý do và một kỷ niệm cụ thể."
+                      : isRlDocs
+                      ? "VD: Làm lại 3 câu sai, gạch chân từ khoá trong câu hỏi trước khi tìm trong bài."
                       : "VD: Viết lại 2–3 câu chỉ ra tính linh hoạt giúp sắp xếp thời gian và duy trì học đều đặn thế nào."
                   }
                   className="pill-input w-full px-3.5 py-2 text-sm leading-relaxed"
@@ -1170,7 +1215,13 @@ export function GradingStudioView({
                   }`}
                 >
                   <Award className="h-3.5 w-3.5" />
-                  {showScores ? "Ẩn điểm tiêu chí" : "+ Chấm điểm tiêu chí"}
+                  {isRlDocs
+                    ? showScores
+                      ? "Ẩn ô điểm"
+                      : "+ Nhập số câu đúng"
+                    : showScores
+                    ? "Ẩn điểm tiêu chí"
+                    : "+ Chấm điểm tiêu chí"}
                 </button>
                 <button
                   type="button"
@@ -1186,7 +1237,56 @@ export function GradingStudioView({
                 </button>
               </div>
 
-              {showScores && (
+              {showScores && isRlDocs && (
+                <div className="rounded-2xl bg-[#f7fcfc] border border-[#d8eeee] p-3.5 space-y-2">
+                  <p className="text-[12px] font-extrabold text-[#355464]">
+                    Điểm (học sinh thấy khi gửi feedback)
+                  </p>
+                  <div className="flex items-end gap-2">
+                    <div className="w-28">
+                      <label htmlFor="rl-correct" className="block text-[12px] font-bold text-[#527182] mb-0.5">
+                        Số câu đúng
+                      </label>
+                      <input
+                        id="rl-correct"
+                        type="number"
+                        inputMode="numeric"
+                        step="1"
+                        min="0"
+                        max="500"
+                        value={criteriaScores.correct ?? ""}
+                        onChange={(e) => {
+                          setCriteriaScores((prev) => ({ ...prev, correct: e.target.value }));
+                          setIsDirty(true);
+                        }}
+                        className="pill-input w-full px-2.5 py-1.5 text-sm font-bold bg-white"
+                      />
+                    </div>
+                    <span className="pb-2 text-sm font-extrabold text-[#527182]">/</span>
+                    <div className="w-28">
+                      <label htmlFor="rl-total" className="block text-[12px] font-bold text-[#527182] mb-0.5">
+                        Tổng số câu
+                      </label>
+                      <input
+                        id="rl-total"
+                        type="number"
+                        inputMode="numeric"
+                        step="1"
+                        min="1"
+                        max="500"
+                        value={criteriaScores.total ?? ""}
+                        onChange={(e) => {
+                          setCriteriaScores((prev) => ({ ...prev, total: e.target.value }));
+                          setIsDirty(true);
+                        }}
+                        className="pill-input w-full px-2.5 py-1.5 text-sm font-bold bg-white"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {showScores && !isRlDocs && (
                 <div className="rounded-2xl bg-[#f7fcfc] border border-[#d8eeee] p-3.5 space-y-2">
                   <div className="flex items-center justify-between text-[12px]">
                     <span className="font-extrabold text-[#355464]">

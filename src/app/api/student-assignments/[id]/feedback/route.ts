@@ -36,6 +36,14 @@ const feedbackSchema = z.object({
   recheckOutcome: z.enum(["improved", "needs_more_practice"]).nullable().optional(),
   teacherPrivateNote: z.string().default(""),
   existingFeedbackFileId: z.string().nullable().optional(),
+  // Reading/Listening handed in on Docs: correct answers out of the total
+  rlScore: z
+    .object({
+      correct: z.number().int().min(0).max(500),
+      total: z.number().int().min(1).max(500),
+    })
+    .nullable()
+    .optional(),
 });
 
 export async function POST(
@@ -105,8 +113,28 @@ export async function POST(
 
   const parsed = feedbackSchema.safeParse(rawPayload);
   if (!parsed.success) {
+    const badScore = parsed.error.issues.some((i) => i.path[0] === "rlScore");
     return NextResponse.json(
-      { error: "Dữ liệu feedback chưa hợp lệ." },
+      {
+        error: badScore
+          ? "Số câu đúng và tổng số câu phải là số nguyên (tổng từ 1 đến 500)."
+          : "Dữ liệu feedback chưa hợp lệ.",
+      },
+      { status: 400 }
+    );
+  }
+
+  // Reading/Listening not on IELTS DAT English is marked here by the number of correct answers
+  const kind = await queryOne<{ skill: string; ielts_test_id: string }>(
+    "SELECT skill, ielts_test_id FROM assignments WHERE id = ?",
+    [authRow.assignment_id]
+  );
+  const markedRl =
+    Boolean(kind) && (kind!.skill === "reading" || kind!.skill === "listening") && !kind!.ielts_test_id;
+  const rlScore = markedRl ? parsed.data.rlScore ?? null : null;
+  if (rlScore && rlScore.correct > rlScore.total) {
+    return NextResponse.json(
+      { error: "Số câu đúng không được lớn hơn tổng số câu." },
       { status: 400 }
     );
   }
@@ -149,7 +177,9 @@ export async function POST(
   }
 
   let sanitizedScores: Record<string, number | null> | null = null;
-  if (parsed.data.criteriaScores) {
+  if (markedRl) {
+    sanitizedScores = rlScore ? { correct: rlScore.correct, total: rlScore.total } : null;
+  } else if (parsed.data.criteriaScores) {
     const cleaned: Record<string, number | null> = {};
     let hasAnyNumeric = false;
     for (const [k, v] of Object.entries(parsed.data.criteriaScores)) {
@@ -168,12 +198,14 @@ export async function POST(
       !parsed.data.strengths.trim() &&
       !parsed.data.areasToImprove.trim() &&
       !parsed.data.nextActionGoal.trim() &&
-      !feedbackFileId
+      !feedbackFileId &&
+      !rlScore
     ) {
       return NextResponse.json(
         {
-          error:
-            "Vui lòng nhập nhận xét hoặc đính kèm file Word/Doc sửa bài trước khi gửi.",
+          error: markedRl
+            ? "Vui lòng nhập điểm hoặc nhận xét trước khi gửi."
+            : "Vui lòng nhập nhận xét hoặc đính kèm file Word/Doc sửa bài trước khi gửi.",
         },
         { status: 400 }
       );
@@ -273,6 +305,15 @@ export async function POST(
       "UPDATE student_assignments SET status = ?, updated_at = ? WHERE id = ?",
       [newAssignmentStatus, now, studentAssignmentId]
     );
+    // The score shows in the trackers and on the student's home page once it is sent
+    if (rlScore) {
+      await execute(
+        `UPDATE student_assignments
+         SET score = ?, score_total = ?, score_band = NULL, scored_at = ?
+         WHERE id = ?`,
+        [rlScore.correct, rlScore.total, now, studentAssignmentId]
+      );
+    }
 
     const asg = await queryOne<{ title: string }>(
       "SELECT title FROM assignments WHERE id = ?",

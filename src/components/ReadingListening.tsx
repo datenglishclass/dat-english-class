@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Headphones, BookOpen, Link2, RefreshCw, X, Plus, Unlink } from "lucide-react";
+import { Headphones, BookOpen, FileText, Link2, RefreshCw, X, Plus, Unlink } from "lucide-react";
 import { askConfirm } from "@/components/ConfirmDialog";
 
-/* Reading/Listening for one class: the second curriculum, the link to IELTS DAT English
-   (where students actually do the tests), and giving a test as homework. */
+/* Reading/Listening for one class: the second curriculum, and giving homework two ways:
+   handed in on Google Docs like Writing (always), or a test on IELTS DAT English once the
+   class is linked to it (optional). */
 
 type Lesson = { id: string; order_index: number; title: string; skill: string };
 type Student = { id: string; name: string };
@@ -228,6 +229,7 @@ function IeltsLinkCard({
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [showPairs, setShowPairs] = useState(false);
+  const [showLinkForm, setShowLinkForm] = useState(false);
 
   const load = useCallback(async () => {
     const r = await call(`/api/classes/${classId}/ielts`);
@@ -305,15 +307,43 @@ function IeltsLinkCard({
   return (
     <section className="card-soft p-5 space-y-3" aria-labelledby="rl-link-h">
       <h3 id="rl-link-h" className="flex items-center gap-2 text-base font-extrabold text-[#163242]">
-        <Link2 className="h-4 w-4 text-[#6d28d9]" /> Làm bài trên IELTS DAT English
+        <Plus className="h-4 w-4 text-[#6d28d9]" /> Giao bài Reading/Listening
       </h3>
+      <div className="flex flex-wrap gap-2">
+        {info?.code && (
+          <button type="button" onClick={onAssign} className="btn-primary-sm">
+            <Link2 className="h-4 w-4" /> Giao đề trên IELTS DAT English
+          </button>
+        )}
+        <Link
+          href={`/teacher/classes/${classId}/assignments/new?skill=reading`}
+          className={info?.code ? "btn-ghost-sm" : "btn-primary-sm"}
+        >
+          <FileText className="h-4 w-4" /> Giao bài nộp qua Google Docs
+        </Link>
+      </div>
+      <p className="text-xs text-[#6b8796]">
+        Nộp qua Google Docs giống bài Writing: mỗi em làm trên bản sao Docs rồi nộp, thầy cô chấm và ghi số câu đúng.
+      </p>
+
+      <div className="border-t border-[#e2f0f1] pt-3 space-y-3">
       {!info ? (
         <p className="text-sm text-[#6b8796]">Đang tải…</p>
       ) : !info.configured ? (
         <p className="text-sm text-[#527182]">
-          Cầu nối với IELTS DAT English chưa được cài trên máy chủ của app lớp, nên chưa giao được bài
-          Reading/Listening.
+          Cầu nối với IELTS DAT English chưa được cài trên máy chủ của app lớp, nên chỉ giao được bài nộp qua
+          Google Docs.
         </p>
+      ) : !info.code && !showLinkForm ? (
+        <div className="space-y-2">
+          <p className="text-sm text-[#527182]">
+            Không bắt buộc: nối lớp với IELTS DAT English để giao đề trên đó. Học sinh vào bài không cần PIN, máy tự
+            chấm và điểm tự về đây.
+          </p>
+          <button type="button" onClick={() => setShowLinkForm(true)} className="btn-ghost-sm">
+            <Link2 className="h-4 w-4" /> Nối với IELTS DAT English
+          </button>
+        </div>
       ) : !info.code ? (
         <form onSubmit={link} className="space-y-2">
           <p className="text-sm text-[#527182]">
@@ -350,9 +380,14 @@ function IeltsLinkCard({
               />
             </div>
           </div>
-          <button type="submit" disabled={busy} className="btn-primary-sm">
-            {busy ? "Đang nối…" : "Nối lớp"}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" disabled={busy} className="btn-primary-sm">
+              {busy ? "Đang nối…" : "Nối lớp"}
+            </button>
+            <button type="button" onClick={() => setShowLinkForm(false)} className="btn-ghost-sm">
+              Thôi
+            </button>
+          </div>
         </form>
       ) : (
         <div className="space-y-3">
@@ -365,9 +400,6 @@ function IeltsLinkCard({
             </p>
           )}
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={onAssign} className="btn-primary-sm">
-              <Plus className="h-4 w-4" /> Giao bài Reading/Listening
-            </button>
             <button type="button" onClick={sync} disabled={busy} className="btn-ghost-sm">
               <RefreshCw className={`h-4 w-4 ${busy ? "animate-spin" : ""}`} /> Cập nhật điểm
             </button>
@@ -422,6 +454,7 @@ function IeltsLinkCard({
           )}
         </div>
       )}
+      </div>
       {error && (
         <p role="alert" className="text-sm font-semibold text-[#b42318]">
           {error}
@@ -531,6 +564,15 @@ export function RlAssignModal({
             <X className="h-5 w-5" />
           </button>
         </div>
+        <p className="-mt-2 mb-4 text-xs text-[#527182]">
+          Đề trên IELTS DAT English, máy tự chấm.{" "}
+          <Link
+            href={`/teacher/classes/${classId}/assignments/new?skill=${skill}${lessonId ? `&lessonId=${lessonId}` : ""}`}
+            className="font-bold text-[#0f766e] underline"
+          >
+            Giao bài nộp qua Google Docs
+          </Link>
+        </p>
         <form onSubmit={submit} className="space-y-4">
           <div role="radiogroup" aria-label="Kỹ năng" className="grid grid-cols-2 gap-2">
             {(["reading", "listening"] as const).map((k) => (

@@ -7,11 +7,9 @@ import { formatDueVi } from "@/lib/reminders";
 import { autoDocTitle, docUrlSchema, studentDocUrl } from "@/lib/assignment-doc";
 import { execute, queryAll, queryOne } from "@/lib/db";
 import { deletePrivateFiles } from "@/lib/storage";
+import { PART_OPTIONS } from "@/lib/types";
 
-const PARTS: Record<string, string[]> = {
-  speaking: ["Part 1", "Part 2", "Part 3"],
-  writing: ["Task 1", "Task 2"],
-};
+const PARTS: Record<string, string[]> = PART_OPTIONS;
 
 const patchSchema = z.object({
   title: z.string().trim().min(2).max(200),
@@ -40,6 +38,7 @@ type AssignmentRow = {
   template_doc_url: string;
   template_doc_title: string;
   make_copy_per_student: number;
+  ielts_test_id: string;
 };
 
 async function loadForTeacher(id: string): Promise<AssignmentRow | NextResponse> {
@@ -50,7 +49,7 @@ async function loadForTeacher(id: string): Promise<AssignmentRow | NextResponse>
   }
   const row = await queryOne<AssignmentRow>(
     `SELECT id, class_id, title, prompt, due_date, skill, part_or_task,
-            template_doc_url, template_doc_title, make_copy_per_student
+            template_doc_url, template_doc_title, make_copy_per_student, ielts_test_id
      FROM assignments WHERE id = ?`,
     [id]
   );
@@ -76,12 +75,12 @@ export async function GET(_req: Request, context: { params: Promise<{ id: string
     docUrl: row.template_doc_url,
     // Empty = the name follows the assignment title.
     docTitle: row.template_doc_title === autoDocTitle(row.title) ? "" : row.template_doc_title,
-    // New links default to "a copy each" for Writing, as when giving the assignment.
+    // New links default to "a copy each" for written work, as when giving the assignment.
     makeCopy: row.template_doc_url
       ? Number(row.make_copy_per_student) === 1
-      : row.skill === "writing",
-    // Reading/Listening: the test and part are fixed; only title, note and due date change
-    ielts: row.skill === "reading" || row.skill === "listening",
+      : row.skill !== "speaking",
+    // A test on IELTS DAT English: the test and part are fixed; only title, note and due date change
+    ielts: Boolean(row.ielts_test_id),
   });
 }
 
@@ -102,7 +101,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     );
   }
   const { title, prompt, dueDate, notify } = parsed.data;
-  const ielts = row.skill === "reading" || row.skill === "listening";
+  const ielts = Boolean(row.ielts_test_id);
   if (!ielts && prompt.length < 3) {
     return NextResponse.json({ error: "Cần có tiêu đề, đề bài và hạn nộp đúng dạng ngày." }, { status: 400 });
   }

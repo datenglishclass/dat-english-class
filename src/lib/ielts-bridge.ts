@@ -245,7 +245,7 @@ export async function syncStudentIelts(studentId: string): Promise<number> {
     `SELECT DISTINCT sa.class_id FROM student_assignments sa
      JOIN assignments a ON a.id = sa.assignment_id
      JOIN classes c ON c.id = sa.class_id
-     WHERE sa.student_id = ? AND a.skill IN ('reading', 'listening') AND c.ielts_class_code <> ''
+     WHERE sa.student_id = ? AND a.ielts_test_id <> '' AND c.ielts_class_code <> ''
        AND sa.status <> 'completed'`,
     [studentId]
   );

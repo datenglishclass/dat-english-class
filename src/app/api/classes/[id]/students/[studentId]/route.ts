@@ -62,10 +62,11 @@ export async function GET(
     part_or_task: string;
     due_date: string | null;
     created_at: string;
+    ielts_test_id: string;
   }>(
     `SELECT sa.id as student_assignment_id, sa.status, sa.updated_at,
             sa.score, sa.score_total, sa.score_band, sa.scored_at,
-            a.id as assignment_id, a.title, a.prompt, a.skill, a.part_or_task, a.due_date, a.created_at
+            a.id as assignment_id, a.title, a.prompt, a.skill, a.part_or_task, a.due_date, a.created_at, a.ielts_test_id
      FROM student_assignments sa
      JOIN assignments a ON a.id = sa.assignment_id
      WHERE sa.class_id = ? AND sa.student_id = ?

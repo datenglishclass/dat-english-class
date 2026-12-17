@@ -19,14 +19,14 @@ import {
   Target,
   Upload,
 } from "lucide-react";
-import { AssignmentStatusBadge, SkillBadge, isIeltsSkill } from "./StatusBadge";
+import { AssignmentStatusBadge, SkillBadge, isIeltsTask } from "./StatusBadge";
 import { StudentIeltsTask } from "./ReadingListening";
 import {
   HighlightedEssay,
   SmoothAudioPlayer,
   type SmoothAudioHandle,
 } from "./FeedbackCanvasHelpers";
-import type { FeedbackAnchor } from "@/lib/types";
+import { rlScoreOf, type FeedbackAnchor } from "@/lib/types";
 
 interface StudentAssignmentData {
   detail: {
@@ -46,6 +46,7 @@ interface StudentAssignmentData {
     score_band?: string | null;
     scored_at?: string | null;
     ielts_linked?: number;
+    ielts_test_id?: string;
   };
   versions: Array<{
     id: string;
@@ -215,13 +216,15 @@ export function StudentAssignmentView({
 
   const { detail, versions, feedbacks } = data;
   const isSpeaking = detail.skill === "speaking";
+  // Reading/Listening handed in like Writing: answers typed here or in the Docs copy
+  const isRlDocs = detail.skill === "reading" || detail.skill === "listening";
   const isRevisionNext = versions.length >= 1;
   const latestVersion =
     versions.length > 0 ? versions[versions.length - 1] : null;
   const latestFeedback =
     feedbacks.length > 0 ? feedbacks[feedbacks.length - 1] : null;
 
-  if (isIeltsSkill(detail.skill)) {
+  if (isIeltsTask(detail)) {
     return (
       <div className="max-w-3xl mx-auto space-y-4 pb-10">
         <div className="flex items-center justify-between gap-2">
@@ -492,7 +495,13 @@ export function StudentAssignmentView({
                 </div>
               )}
 
-              {fb.criteria_scores && (
+              {rlScoreOf(fb.criteria_scores) ? (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <span className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-1 text-sm font-extrabold text-emerald-700">
+                    {rlScoreOf(fb.criteria_scores)!.correct}/{rlScoreOf(fb.criteria_scores)!.total} câu đúng
+                  </span>
+                </div>
+              ) : fb.criteria_scores && (
                 <div className="flex flex-wrap gap-2 pt-1">
                   {Object.entries(fb.criteria_scores)
                     .filter(([, val]) => val !== null && val !== undefined)
@@ -651,14 +660,19 @@ export function StudentAssignmentView({
             <>
               <div>
                 <label className="block text-xs font-bold text-[#355464] mb-1">
-                  Nội dung bài viết (dán trực tiếp để giáo viên tô sáng &amp;
-                  nhận xét)
+                  {isRlDocs
+                    ? "Đáp án của em (gõ ở đây, hoặc chỉ cần nộp link Google Docs bên dưới)"
+                    : "Nội dung bài viết (dán trực tiếp để giáo viên tô sáng & nhận xét)"}
                 </label>
                 <textarea
                   rows={8}
                   value={contentText}
                   onChange={(e) => setContentText(e.target.value)}
-                  placeholder="Dán bài viết Writing Task 1 / Task 2 của em tại đây..."
+                  placeholder={
+                    isRlDocs
+                      ? "VD: 1. TRUE  2. FALSE  3. NOT GIVEN  4. C ..."
+                      : "Dán bài viết Writing Task 1 / Task 2 của em tại đây..."
+                  }
                   className="pill-input w-full px-3.5 py-2.5 text-sm leading-relaxed"
                 />
               </div>

@@ -60,3 +60,21 @@ export const WRITING_CRITERIA = [
   { key: "LR", label: "Lexical Resource" },
   { key: "GRA", label: "Grammatical Range" },
 ] as const;
+
+/** Part/Task choices per skill, for giving and editing homework. */
+export const PART_OPTIONS: Record<Skill, string[]> = {
+  speaking: ["Part 1", "Part 2", "Part 3"],
+  writing: ["Task 1", "Task 2"],
+  reading: ["Passage 1", "Passage 2", "Passage 3", "Full test", "Bài luyện"],
+  listening: ["Part 1", "Part 2", "Part 3", "Part 4", "Full test", "Bài luyện"],
+};
+
+/** Reading/Listening marked by hand: number of correct answers, kept in a feedback. */
+export type RlScore = { correct: number; total: number };
+
+export function rlScoreOf(scores: Record<string, number | null> | null | undefined): RlScore | null {
+  const correct = scores?.correct;
+  const total = scores?.total;
+  if (typeof correct !== "number" || typeof total !== "number") return null;
+  return { correct, total };
+}

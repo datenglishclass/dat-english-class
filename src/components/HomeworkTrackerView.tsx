@@ -13,7 +13,7 @@ import {
   Plus,
   Trophy,
 } from "lucide-react";
-import { AssignmentStatusBadge, SkillBadge, isIeltsSkill, scoreText } from "./StatusBadge";
+import { AssignmentStatusBadge, SkillBadge, isIeltsTask, scoreText } from "./StatusBadge";
 import { DeleteAssignmentButton } from "./DeleteAssignmentButton";
 import { EditAssignmentButton } from "./EditAssignmentButton";
 
@@ -41,6 +41,7 @@ interface HomeworkItem {
   part_or_task: string;
   due_date: string | null;
   created_at: string;
+  ielts_test_id?: string;
   total_count: number;
   submitted_count: number;
   not_submitted_count: number;
@@ -517,11 +518,11 @@ export function HomeworkTrackerView() {
                                 <Link
                                   key={s.student_assignment_id}
                                   href={
-                                    isIeltsSkill(hw.skill)
+                                    isIeltsTask(hw)
                                       ? `/teacher/classes/${hw.class_id}/students/${s.student_id}`
                                       : `/teacher/grading/${s.student_assignment_id}`
                                   }
-                                  title={isIeltsSkill(hw.skill) ? "Hồ sơ học sinh" : "Mở trang chấm / ghi feedback trực tiếp"}
+                                  title={isIeltsTask(hw) ? "Hồ sơ học sinh" : "Mở trang chấm / ghi feedback trực tiếp"}
                                   className="inline-flex items-center gap-2 rounded-full bg-white border border-red-200 px-3 py-1 text-xs font-bold text-[#163242] hover:border-red-400 transition"
                                 >
                                   <span
@@ -555,7 +556,7 @@ export function HomeworkTrackerView() {
                                 <Link
                                   key={s.student_assignment_id}
                                   href={
-                                    isIeltsSkill(hw.skill)
+                                    isIeltsTask(hw)
                                       ? `/teacher/classes/${hw.class_id}/students/${s.student_id}`
                                       : `/teacher/grading/${s.student_assignment_id}`
                                   }
@@ -579,7 +580,7 @@ export function HomeworkTrackerView() {
                                       </span>
                                     )}
                                   </span>
-                                  {isIeltsSkill(hw.skill) && scoreText(s) ? (
+                                  {scoreText(s) ? (
                                     <span className="shrink-0 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-extrabold text-emerald-700">
                                       {scoreText(s)}
                                     </span>

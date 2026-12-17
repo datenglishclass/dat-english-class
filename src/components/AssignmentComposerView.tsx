@@ -4,11 +4,13 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  BookOpen,
   Calendar,
   Check,
   ClipboardList,
   Copy,
   FileText,
+  Headphones,
   Link2,
   Mic,
   PenTool,
@@ -17,6 +19,32 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { PART_OPTIONS } from "@/lib/types";
+
+export type ComposerSkill = "speaking" | "writing" | "reading" | "listening";
+
+const DEFAULT_PART: Record<ComposerSkill, string> = {
+  speaking: "Part 2",
+  writing: "Task 2",
+  reading: "Passage 1",
+  listening: "Part 1",
+};
+
+const SKILL_BUTTONS: Array<{
+  key: ComposerSkill;
+  label: string;
+  Icon: typeof PenTool;
+  on: string;
+}> = [
+  { key: "writing", label: "Writing", Icon: PenTool, on: "bg-[#fff3e4] border-[#ff9f38] text-[#c25e00]" },
+  { key: "speaking", label: "Speaking", Icon: Mic, on: "bg-[#e3f7f6] border-[#2ec4b6] text-[#0f766e]" },
+  { key: "reading", label: "Reading", Icon: BookOpen, on: "bg-[#e8f0ff] border-[#1d4ed8] text-[#1d4ed8]" },
+  { key: "listening", label: "Listening", Icon: Headphones, on: "bg-[#f2edff] border-[#6d28d9] text-[#6d28d9]" },
+];
+
+function isRl(skill: string): boolean {
+  return skill === "reading" || skill === "listening";
+}
 
 interface StudentOption {
   id: string;
@@ -38,22 +66,28 @@ export function AssignmentComposerView({
   classId,
   initialLessonId = "",
   initialStudentId = "",
+  initialSkill,
 }: {
   classId: string;
   initialLessonId?: string;
   initialStudentId?: string;
+  initialSkill?: ComposerSkill;
 }) {
   const router = useRouter();
   const [className, setClassName] = useState("");
   const [students, setStudents] = useState<StudentOption[]>([]);
+  // Writing/Speaking lessons, and the Reading/Listening curriculum's lessons
   const [lessons, setLessons] = useState<LessonOption[]>([]);
+  const [rlLessons, setRlLessons] = useState<LessonOption[]>([]);
+  const [rlPerWeek, setRlPerWeek] = useState(2);
+  const [ieltsLinked, setIeltsLinked] = useState(false);
   const [loading, setLoading] = useState(true);
 
   // Form fields (Google Classroom layout)
   const [title, setTitle] = useState("");
   const [prompt, setPrompt] = useState("");
-  const [skill, setSkill] = useState<"speaking" | "writing">("writing");
-  const [partOrTask, setPartOrTask] = useState("Task 2");
+  const [skill, setSkill] = useState<ComposerSkill>(initialSkill ?? "writing");
+  const [partOrTask, setPartOrTask] = useState(DEFAULT_PART[initialSkill ?? "writing"]);
   const [dueDate, setDueDate] = useState("");
   const [lessonId, setLessonId] = useState(initialLessonId);
 
@@ -66,7 +100,7 @@ export function AssignmentComposerView({
   // Google Docs attachment ("Tạo bản sao cho mỗi học sinh")
   const [templateDocUrl, setTemplateDocUrl] = useState("");
   const [templateDocTitle, setTemplateDocTitle] = useState("");
-  const [makeCopyPerStudent, setMakeCopyPerStudent] = useState(true);
+  const [makeCopyPerStudent, setMakeCopyPerStudent] = useState(initialSkill !== "speaking");
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -79,18 +113,29 @@ export function AssignmentComposerView({
           setClassName(json.classInfo?.name || "");
           setStudents(json.students || []);
           const ls = (json.lessons || []) as LessonOption[];
+          const rls = (json.rlLessons || []) as LessonOption[];
           setLessons(ls);
+          setRlLessons(rls);
+          setRlPerWeek(Math.max(1, Number(json.classInfo?.rl_lessons_per_week) || 2));
+          setIeltsLinked(Boolean(json.classInfo?.ielts_class_code));
 
           if (initialLessonId) {
-            const matched = ls.find((l) => l.id === initialLessonId);
+            const ws = ls.find((l) => l.id === initialLessonId);
+            const rl = ws ? null : rls.find((l) => l.id === initialLessonId);
+            const matched = ws || rl;
             if (matched) {
-              const s: "speaking" | "writing" =
-                matched.skill === "speaking" ? "speaking" : "writing";
+              const s: ComposerSkill = rl
+                ? matched.skill === "listening"
+                  ? "listening"
+                  : "reading"
+                : matched.skill === "speaking"
+                ? "speaking"
+                : "writing";
               setSkill(s);
-              setPartOrTask(s === "speaking" ? "Part 2" : "Task 2");
+              setPartOrTask(DEFAULT_PART[s]);
               setTitle(`Bài tập · ${matched.title}`);
               setPrompt(matched.homework_suggestion || matched.objectives || "");
-              setMakeCopyPerStudent(s === "writing");
+              setMakeCopyPerStudent(s !== "speaking");
             }
           }
           if (initialStudentId && json.students) {
@@ -105,6 +150,17 @@ export function AssignmentComposerView({
         setLoading(false);
       });
   }, [classId, initialLessonId, initialStudentId]);
+
+  function pickSkill(next: ComposerSkill) {
+    setSkill(next);
+    setPartOrTask(DEFAULT_PART[next]);
+    setMakeCopyPerStudent(next !== "speaking");
+    // A lesson belongs to one curriculum: drop it when switching between the two
+    if (isRl(next) !== isRl(skill)) setLessonId("");
+  }
+
+  const shownLessons = isRl(skill) ? rlLessons : lessons;
+  const perWeek = isRl(skill) ? rlPerWeek : 2;
 
   function toggleStudent(id: string) {
     setAssignAll(false);
@@ -186,10 +242,15 @@ export function AssignmentComposerView({
                 Giao bài tập mới
               </h1>
               <p className="text-xs font-semibold text-[#527182]">
-                {className} · Speaking/Writing ·{" "}
-                <Link href={`/teacher/classes/${classId}?tab=rl`} className="font-bold text-[#1d4ed8] underline">
-                  Giao Reading/Listening
-                </Link>
+                {className}
+                {isRl(skill) && ieltsLinked && (
+                  <>
+                    {" · "}
+                    <Link href={`/teacher/classes/${classId}?tab=rl`} className="font-bold text-[#1d4ed8] underline">
+                      Giao đề trên IELTS DAT English
+                    </Link>
+                  </>
+                )}
               </p>
             </div>
           </div>
@@ -241,7 +302,11 @@ export function AssignmentComposerView({
                 placeholder={
                   skill === "writing"
                     ? "VD: Đợt 2 · Writing Task 2: Education & Technology"
-                    : "VD: Đợt 2 · Speaking Part 2: Describe a memorable trip"
+                    : skill === "speaking"
+                    ? "VD: Đợt 2 · Speaking Part 2: Describe a memorable trip"
+                    : skill === "reading"
+                    ? "VD: Tuần 3 · Reading Passage 1: The History of Glass"
+                    : "VD: Tuần 3 · Listening Part 2: Daily Routine"
                 }
                 className="pill-input w-full px-4 py-3 text-base font-bold text-[#163242]"
               />
@@ -259,7 +324,9 @@ export function AssignmentComposerView({
                 placeholder={
                   skill === "writing"
                     ? "Nhập đề bài Writing Task 1 / Task 2, yêu cầu số từ, lưu ý bố cục hoặc cấu trúc cần áp dụng..."
-                    : "Nhập câu hỏi Speaking Part 1 / Cue Card Part 2 / câu hỏi thảo luận Part 3 và thời lượng ghi âm mong muốn..."
+                    : skill === "speaking"
+                    ? "Nhập câu hỏi Speaking Part 1 / Cue Card Part 2 / câu hỏi thảo luận Part 3 và thời lượng ghi âm mong muốn..."
+                    : "Dặn học sinh làm phần nào, thời gian làm bài, ghi đáp án vào bản Google Docs rồi bấm Nộp bài..."
                 }
                 className="pill-input w-full px-4 py-3 text-sm leading-relaxed text-[#163242]"
               />
@@ -277,11 +344,13 @@ export function AssignmentComposerView({
                   <h2 className="text-sm font-extrabold text-[#163242]">
                     {skill === "writing"
                       ? "Đính kèm Google Docs làm bài (khuyên dùng cho Writing)"
+                      : isRl(skill)
+                      ? "Đính kèm Google Docs đề + phiếu trả lời"
                       : "Đính kèm Google Docs / Tài liệu hướng dẫn (tuỳ chọn)"}
                   </h2>
                   <p className="text-xs text-[#527182]">
                     Giống Google Classroom: tạo bản sao Google Docs riêng cho
-                    từng học sinh để viết bài và nộp lại.
+                    từng học sinh để làm bài và nộp lại.
                   </p>
                 </div>
               </div>
@@ -331,7 +400,9 @@ export function AssignmentComposerView({
                   type="text"
                   value={templateDocTitle}
                   onChange={(e) => setTemplateDocTitle(e.target.value)}
-                  placeholder="VD: Phiếu làm bài Writing Task 2"
+                  placeholder={
+                    isRl(skill) ? "VD: Phiếu trả lời Reading Passage 1" : "VD: Phiếu làm bài Writing Task 2"
+                  }
                   className="pill-input w-full px-3.5 py-2 text-sm"
                 />
               </div>
@@ -388,38 +459,20 @@ export function AssignmentComposerView({
                 Kỹ năng
               </label>
               <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSkill("writing");
-                    setPartOrTask("Task 2");
-                    setMakeCopyPerStudent(true);
-                  }}
-                  className={`flex items-center justify-center gap-1.5 rounded-2xl py-2.5 text-xs font-extrabold border transition cursor-pointer ${
-                    skill === "writing"
-                      ? "bg-[#fff3e4] border-[#ff9f38] text-[#c25e00] shadow-xs"
-                      : "bg-white border-[#d8eeee] text-[#527182]"
-                  }`}
-                >
-                  <PenTool className="h-3.5 w-3.5" />
-                  Writing
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSkill("speaking");
-                    setPartOrTask("Part 2");
-                    setMakeCopyPerStudent(false);
-                  }}
-                  className={`flex items-center justify-center gap-1.5 rounded-2xl py-2.5 text-xs font-extrabold border transition cursor-pointer ${
-                    skill === "speaking"
-                      ? "bg-[#e3f7f6] border-[#2ec4b6] text-[#0f766e] shadow-xs"
-                      : "bg-white border-[#d8eeee] text-[#527182]"
-                  }`}
-                >
-                  <Mic className="h-3.5 w-3.5" />
-                  Speaking
-                </button>
+                {SKILL_BUTTONS.map(({ key, label, Icon, on }) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={skill === key}
+                    onClick={() => pickSkill(key)}
+                    className={`flex items-center justify-center gap-1.5 rounded-2xl py-2.5 text-xs font-extrabold border transition cursor-pointer ${
+                      skill === key ? `${on} shadow-xs` : "bg-white border-[#d8eeee] text-[#527182]"
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    {label}
+                  </button>
+                ))}
               </div>
             </div>
 
@@ -432,18 +485,11 @@ export function AssignmentComposerView({
                 onChange={(e) => setPartOrTask(e.target.value)}
                 className="pill-input w-full px-3.5 py-2 text-sm font-bold bg-white"
               >
-                {skill === "speaking" ? (
-                  <>
-                    <option value="Part 1">Speaking Part 1</option>
-                    <option value="Part 2">Speaking Part 2</option>
-                    <option value="Part 3">Speaking Part 3</option>
-                  </>
-                ) : (
-                  <>
-                    <option value="Task 1">Writing Task 1</option>
-                    <option value="Task 2">Writing Task 2</option>
-                  </>
-                )}
+                {PART_OPTIONS[skill].map((p) => (
+                  <option key={p} value={p}>
+                    {skill === "speaking" ? `Speaking ${p}` : skill === "writing" ? `Writing ${p}` : p}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -470,9 +516,9 @@ export function AssignmentComposerView({
                 className="pill-input w-full px-3 py-2 text-xs font-semibold bg-white"
               >
                 <option value="">-- Không gắn buổi cụ thể --</option>
-                {lessons.map((l, idx) => (
+                {shownLessons.map((l, idx) => (
                   <option key={l.id} value={l.id}>
-                    Tuần {Math.floor(idx / 2) + 1} · Buổi {l.order_index}:{" "}
+                    Tuần {Math.floor(idx / perWeek) + 1} · Buổi {l.order_index}:{" "}
                     {l.title.replace(/^(buổi|lesson)\s*\d+\s*[:.\-–—]\s*/i, "")}
                   </option>
                 ))}

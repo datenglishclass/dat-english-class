@@ -25,7 +25,7 @@ import {
   AssignmentStatusBadge,
   LessonStatusBadge,
   SkillBadge,
-  isIeltsSkill,
+  isIeltsTask,
   scoreText,
 } from "./StatusBadge";
 import type { LessonStatus } from "@/lib/types";
@@ -104,6 +104,7 @@ interface TrackingRow {
   skill: string;
   score?: number | null;
   score_total?: number | null;
+  ielts_test_id?: string;
   score_band?: string | null;
   part_or_task: string;
   due_date: string | null;
@@ -200,7 +201,7 @@ export function ClassDetailView({ classId }: { classId: string }) {
       const json = await fetchData();
       setLoading(false);
       // Reading/Listening scores live on IELTS DAT English: pull them (server throttles to once a minute)
-      const open = json?.trackingRows.some((r) => isIeltsSkill(r.skill) && r.status !== "completed");
+      const open = json?.trackingRows.some((r) => isIeltsTask(r) && r.status !== "completed");
       if (json?.classInfo.ielts_class_code && open) {
         const r = await fetch(`/api/classes/${classId}/ielts/sync`, { method: "POST" }).catch(() => null);
         const out = await r?.json().catch(() => null);
@@ -815,8 +816,10 @@ export function ClassDetailView({ classId }: { classId: string }) {
                         <SkillBadge skill={row.skill} partOrTask={row.part_or_task} />
                         {row.due_date && <span>Hạn nộp: {row.due_date}</span>}
                         <span>
-                          {isIeltsSkill(row.skill)
+                          {isIeltsTask(row)
                             ? scoreText(row) || "Chưa làm"
+                            : scoreText(row)
+                            ? `${scoreText(row)} câu đúng`
                             : row.version_count > 0
                             ? `${row.version_count} bản nộp`
                             : "Chưa có file"}
@@ -828,7 +831,7 @@ export function ClassDetailView({ classId }: { classId: string }) {
                         )}
                       </div>
                     </div>
-                    {isIeltsSkill(row.skill) ? null : (
+                    {isIeltsTask(row) ? null : (
                     <Link
                       href={`/teacher/grading/${row.student_assignment_id}`}
                       className={`flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full px-4 text-sm font-extrabold transition ${
@@ -908,8 +911,10 @@ export function ClassDetailView({ classId }: { classId: string }) {
                         />
                       </td>
                       <td className="py-3.5 pr-4 text-xs font-semibold text-[#527182]">
-                        {isIeltsSkill(row.skill)
+                        {isIeltsTask(row)
                           ? scoreText(row) || "Chưa làm"
+                          : scoreText(row)
+                          ? `${scoreText(row)} câu đúng`
                           : row.version_count > 0
                           ? `${row.version_count} bản nộp`
                           : "Chưa có file"}
@@ -923,7 +928,7 @@ export function ClassDetailView({ classId }: { classId: string }) {
                         <AssignmentStatusBadge status={row.status} />
                       </td>
                       <td className="py-3.5 text-right">
-                        {isIeltsSkill(row.skill) ? (
+                        {isIeltsTask(row) ? (
                           <span className="text-xs font-semibold text-[#6b8796]">Tự chấm</span>
                         ) : (
                         <Link
@@ -1141,13 +1146,12 @@ export function ClassDetailView({ classId }: { classId: string }) {
                                 </div>
 
                                 <div className="flex flex-wrap items-center gap-2 shrink-0">
-                                  {track === "rl" ? (
+                                  {track === "rl" && data.classInfo.ielts_class_code ? (
+                                    // Linked: choose a test on IELTS DAT English (or switch to Google Docs there)
                                     <button
                                       type="button"
                                       onClick={() => setRlAssign({ lessonId: lesson.id })}
-                                      disabled={!data.classInfo.ielts_class_code}
-                                      title={data.classInfo.ielts_class_code ? undefined : "Nối lớp với IELTS DAT English trước"}
-                                      className="rounded-full border border-[#cde6e8] bg-white px-3.5 py-1.5 text-xs font-extrabold text-[#163242] hover:border-[#ff9f38] disabled:opacity-50 cursor-pointer"
+                                      className="rounded-full border border-[#cde6e8] bg-white px-3.5 py-1.5 text-xs font-extrabold text-[#163242] hover:border-[#ff9f38] cursor-pointer"
                                     >
                                       + Giao bài từ buổi này
                                     </button>

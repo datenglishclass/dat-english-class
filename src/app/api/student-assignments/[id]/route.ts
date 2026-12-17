@@ -23,13 +23,13 @@ export async function GET(
     );
   }
 
-  // Reading/Listening is scored on IELTS DAT English: refresh before showing (best effort)
+  // A test on IELTS DAT English is scored there: refresh before showing (best effort)
   if (user.role === "student" && authRow.status !== "completed") {
-    const kind = await queryOne<{ skill: string }>(
-      "SELECT a.skill FROM assignments a WHERE a.id = ?",
+    const kind = await queryOne<{ ielts_test_id: string }>(
+      "SELECT a.ielts_test_id FROM assignments a WHERE a.id = ?",
       [authRow.assignment_id]
     );
-    if (kind && (kind.skill === "reading" || kind.skill === "listening")) {
+    if (kind?.ielts_test_id) {
       await syncIeltsResults(authRow.class_id, { studentId: authRow.student_id }).catch(() => {});
     }
   }

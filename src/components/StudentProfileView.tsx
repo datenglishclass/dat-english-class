@@ -79,6 +79,7 @@ interface ProfileResponse {
     score_total: number | null;
     score_band: string | null;
     scored_at: string | null;
+    ielts_test_id?: string;
   }>;
 }
 
@@ -152,11 +153,26 @@ export function StudentProfileView({
             {data.readingListening!.map((r) => (
               <li key={r.student_assignment_id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                 <span className="min-w-0">
-                  <span className="block text-sm font-bold text-[#163242]">{r.title}</span>
+                  {r.ielts_test_id ? (
+                    <span className="block text-sm font-bold text-[#163242]">{r.title}</span>
+                  ) : (
+                    // Handed in on Google Docs: open it to mark
+                    <Link
+                      href={`/teacher/grading/${r.student_assignment_id}`}
+                      className="block text-sm font-bold text-[#163242] hover:text-[#0f766e] hover:underline"
+                    >
+                      {r.title}
+                    </Link>
+                  )}
                   <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#6b8796]">
                     <SkillBadge skill={r.skill} partOrTask={r.part_or_task} />
+                    {r.ielts_test_id ? null : <span>Google Docs</span>}
                     {r.due_date && <span>Hạn: {r.due_date}</span>}
-                    {r.scored_at && <span>Nộp {new Date(r.scored_at).toLocaleDateString("vi-VN")}</span>}
+                    {r.scored_at && (
+                      <span>
+                        {r.ielts_test_id ? "Nộp" : "Chấm"} {new Date(r.scored_at).toLocaleDateString("vi-VN")}
+                      </span>
+                    )}
                   </span>
                 </span>
                 {scoreText(r) ? (

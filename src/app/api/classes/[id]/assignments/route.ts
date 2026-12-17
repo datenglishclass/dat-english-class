@@ -22,10 +22,11 @@ const targetFields = {
   studentIds: z.array(z.string()).optional(),
 };
 
+// Speaking/Writing, and Reading/Listening handed in the same way (a Google Docs link, marked by the teacher)
 const createAssignmentSchema = z.object({
   title: z.string().min(2),
   prompt: z.string().min(3),
-  skill: z.enum(["speaking", "writing"]),
+  skill: z.enum(["speaking", "writing", "reading", "listening"]),
   partOrTask: z.string().min(2),
   templateDocUrl: docUrlSchema.optional().default(""),
   templateDocTitle: z.string().optional().default(""),
@@ -70,11 +71,14 @@ export async function POST(
   }
 
   const body = await req.json().catch(() => null);
-  const isRl = Boolean(body && (body.skill === "reading" || body.skill === "listening"));
+  // A test on IELTS DAT English is given by its id; without one it is ordinary homework
+  const onIelts = Boolean(
+    body && (body.skill === "reading" || body.skill === "listening") && body.ieltsTestId
+  );
 
   let prep: Prepared;
   let data: z.infer<typeof createRlSchema> | z.infer<typeof createAssignmentSchema>;
-  if (isRl) {
+  if (onIelts) {
     const parsed = createRlSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: "Vui lòng chọn đề và phần cần làm." }, { status: 400 });
@@ -227,7 +231,10 @@ export async function POST(
     pushes.push({
       userId: s.student_id,
       payload: {
-        title: prep.ielts ? `Bài ${prep.skill === "listening" ? "Listening" : "Reading"} mới` : "Bài tập mới",
+        title:
+          prep.skill === "reading" || prep.skill === "listening"
+            ? `Bài ${prep.skill === "listening" ? "Listening" : "Reading"} mới`
+            : "Bài tập mới",
         body: dueText ? `${prep.title} · hạn ${dueText}` : prep.title,
         url: `/student/assignments/${saId}`,
         tag: `assignment-${assignmentId}`,

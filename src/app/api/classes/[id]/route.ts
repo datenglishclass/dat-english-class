@@ -99,7 +99,7 @@ export async function GET(
   const trackingRows = await queryAll<Record<string, unknown>>(
     `SELECT sa.id as student_assignment_id, sa.assignment_id, sa.student_id, sa.status, sa.updated_at,
             u.name as student_name, u.avatar_color as student_avatar_color,
-            a.title as assignment_title, a.skill, a.part_or_task, a.due_date, a.student_id as individual_student_id,
+            a.title as assignment_title, a.skill, a.part_or_task, a.due_date, a.student_id as individual_student_id, a.ielts_test_id,
             sa.score, sa.score_total, sa.score_band, sa.scored_at,
             (SELECT COUNT(*) FROM submission_versions sv WHERE sv.student_assignment_id = sa.id) as version_count,
             (SELECT f.status FROM feedbacks f WHERE f.student_assignment_id = sa.id ORDER BY f.updated_at DESC LIMIT 1) as latest_feedback_status

@@ -93,3 +93,8 @@ export function scoreText(row: {
 export function isIeltsSkill(skill: string): boolean {
   return skill === "reading" || skill === "listening";
 }
+
+/** Homework done on IELTS DAT English (a linked test), as opposed to one handed in like Writing. */
+export function isIeltsTask(row: { ielts_test_id?: string | null }): boolean {
+  return Boolean(row.ielts_test_id);
+}

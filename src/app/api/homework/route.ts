@@ -16,6 +16,7 @@ interface RawAssignment {
   part_or_task: string;
   due_date: string | null;
   created_at: string;
+  ielts_test_id: string;
 }
 
 interface RawStudentRow {
@@ -53,7 +54,7 @@ export async function GET() {
     `SELECT a.id, a.class_id, c.name as class_name, a.class_lesson_id,
             cl.order_index as lesson_order_index, cl.title as lesson_title,
             CASE WHEN cl.track = 'rl' THEN COALESCE(rl.lessons_per_week, 2) ELSE 2 END as lessons_per_week,
-            a.title, a.skill, a.part_or_task, a.due_date, a.created_at
+            a.title, a.skill, a.part_or_task, a.due_date, a.created_at, a.ielts_test_id
      FROM assignments a
      JOIN classes c ON c.id = a.class_id
      LEFT JOIN class_lessons cl ON cl.id = a.class_lesson_id
