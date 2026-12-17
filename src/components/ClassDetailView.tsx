@@ -20,6 +20,7 @@ import {
   UserPlus,
   Users,
   X,
+  BarChart3,
 } from "lucide-react";
 import {
   AssignmentStatusBadge,
@@ -35,6 +36,7 @@ import { DangerZone } from "@/components/DangerZone";
 import { DeleteAssignmentButton } from "@/components/DeleteAssignmentButton";
 import { EditAssignmentButton } from "@/components/EditAssignmentButton";
 import { RlAssignModal, RlTrackPanel } from "@/components/ReadingListening";
+import { StrengthsTab } from "@/components/StrengthsTab";
 
 /** What the teacher can do next with one student's assignment. */
 function gradingAction(status: string): { primary: boolean; label: string } {
@@ -141,7 +143,7 @@ interface ClassDetailResponse {
 export function ClassDetailView({ classId }: { classId: string }) {
   const [data, setData] = useState<ClassDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<"tracking" | "curriculum" | "students">("tracking");
+  const [activeTab, setActiveTab] = useState<"tracking" | "curriculum" | "students" | "strengths">("tracking");
   // Which curriculum the progress tab shows: main Writing/Speaking or Reading/Listening
   const [track, setTrack] = useState<"ws" | "rl">("ws");
   const [rlAssign, setRlAssign] = useState<{ lessonId?: string } | null>(null);
@@ -208,6 +210,7 @@ export function ClassDetailView({ classId }: { classId: string }) {
         if (out?.changed) await loadData();
       }
     })();
+    if (new URLSearchParams(window.location.search).get("tab") === "manh-yeu") setActiveTab("strengths");
     if (new URLSearchParams(window.location.search).get("tab") === "rl") {
       setActiveTab("curriculum");
       setTrack("rl");
@@ -693,6 +696,18 @@ export function ClassDetailView({ classId }: { classId: string }) {
         >
           <Users className="h-4 w-4" />
           Học sinh ({data.students.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("strengths")}
+          className={`inline-flex items-center gap-2 rounded-full px-5 py-2 text-sm font-extrabold transition cursor-pointer ${
+            activeTab === "strengths"
+              ? "bg-[#163242] text-white shadow-sm"
+              : "bg-white text-[#4c6b7c] border border-[#d4ecec] hover:border-[#2ec4b6]"
+          }`}
+        >
+          <BarChart3 className="h-4 w-4" />
+          Mạnh/yếu
         </button>
       </div>
 
@@ -1325,6 +1340,10 @@ export function ClassDetailView({ classId }: { classId: string }) {
             })
           )}
         </div>
+      )}
+
+      {activeTab === "strengths" && (
+        <StrengthsTab classId={classId} onAssignRl={() => setRlAssign({})} />
       )}
 
       {/* TAB 3: Students Roster */}

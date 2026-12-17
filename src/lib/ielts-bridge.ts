@@ -34,6 +34,8 @@ export type IeltsAttempt = {
   total: number | null;
   band: number | null;
   practice: boolean;
+  /** Per question type { got, total }; present once the bridge SQL v2 (cau-noi-dat-v2-dang-cau.sql) is run. */
+  byType?: Record<string, { got: number; total: number }>;
 };
 
 export const IELTS_MODES = ["full", "p1", "p2", "p3", "p4"] as const;
@@ -125,7 +127,7 @@ export const ieltsTicket = (code: string, uid: string, name: string) =>
     p_name: name,
   });
 
-async function ieltsResults(code: string, uids: string[]) {
+export async function ieltsResults(code: string, uids: string[]) {
   const r = await rpc<{ students: Array<{ datUid: string; attempts: IeltsAttempt[] }> }>(
     "rd_dat_results",
     { p_code: code, p_uids: uids }
