@@ -1,7 +1,8 @@
+import { lateJoinDocUrl } from "@/lib/assignment-doc";
 import { NextResponse } from "next/server";
 import { ensureBootstrapped } from "@/lib/bootstrap";
 import { getAuthorizedStudentAssignment, getCurrentUser } from "@/lib/auth";
-import { queryAll, queryOne } from "@/lib/db";
+import { execute, queryAll, queryOne } from "@/lib/db";
 import { syncIeltsResults } from "@/lib/ielts-bridge";
 
 export async function GET(
@@ -52,6 +53,22 @@ export async function GET(
      WHERE sa.id = ?`,
     [id]
   ))!;
+
+  // Students who joined after the assignment was given got no Docs link; fill it in now.
+  if (!detail.student_doc_url && detail.template_doc_url) {
+    const url = lateJoinDocUrl(
+      {
+        title: String(detail.title),
+        template_doc_url: String(detail.template_doc_url),
+        make_copy_per_student: Number(detail.make_copy_per_student),
+      },
+      String(detail.student_name)
+    );
+    if (url) {
+      await execute("UPDATE student_assignments SET student_doc_url = ? WHERE id = ?", [url, id]);
+      detail.student_doc_url = url;
+    }
+  }
 
   const versions = await queryAll(
     `SELECT sv.*, pf.original_name as audio_original_name, pf.mime_type as audio_mime_type, pf.size_bytes as audio_size_bytes

@@ -40,3 +40,20 @@ export function studentDocUrl(
     ? buildStudentCopyUrl(templateUrl, studentName, assignmentTitle)
     : templateUrl.trim();
 }
+
+/** Columns needed to give an already-given class assignment to a student who joins later. */
+export const LATE_JOIN_ASSIGNMENT_COLUMNS =
+  "id, title, template_doc_url, make_copy_per_student";
+
+/** The Docs link for a student who joins the class after the assignment was given. */
+export function lateJoinDocUrl(
+  a: { title: string; template_doc_url: string; make_copy_per_student: number },
+  studentName: string
+): string {
+  return studentDocUrl(
+    a.template_doc_url || "",
+    Number(a.make_copy_per_student) === 1,
+    studentName,
+    a.title
+  );
+}

@@ -8,6 +8,7 @@ import {
   getCurrentUser,
   hashPassword,
 } from "@/lib/auth";
+import { LATE_JOIN_ASSIGNMENT_COLUMNS, lateJoinDocUrl } from "@/lib/assignment-doc";
 import { execute, queryAll, queryOne } from "@/lib/db";
 import { isDemoMode } from "@/lib/mode";
 
@@ -93,14 +94,14 @@ export async function POST(
     ]
   );
 
-  const classAssignments = await queryAll<{ id: string }>(
-    "SELECT id FROM assignments WHERE class_id = ? AND student_id IS NULL",
+  const classAssignments = await queryAll<{ id: string; title: string; template_doc_url: string; make_copy_per_student: number }>(
+    `SELECT ${LATE_JOIN_ASSIGNMENT_COLUMNS} FROM assignments WHERE class_id = ? AND student_id IS NULL`,
     [classId]
   );
   for (const a of classAssignments) {
     await execute(
-      "INSERT INTO student_assignments (id, assignment_id, student_id, class_id, status, updated_at) VALUES (?, ?, ?, ?, 'not_submitted', ?) ON CONFLICT (assignment_id, student_id) DO NOTHING",
-      [`sa-${crypto.randomUUID().slice(0, 8)}`, a.id, student.id, classId, now]
+      "INSERT INTO student_assignments (id, assignment_id, student_id, class_id, status, student_doc_url, updated_at) VALUES (?, ?, ?, ?, 'not_submitted', ?, ?) ON CONFLICT (assignment_id, student_id) DO NOTHING",
+      [`sa-${crypto.randomUUID().slice(0, 8)}`, a.id, student.id, classId, lateJoinDocUrl(a, student.name), now]
     );
   }
 
