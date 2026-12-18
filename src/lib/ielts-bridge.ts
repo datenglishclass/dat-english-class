@@ -55,7 +55,7 @@ export function bridgeConfigured(): boolean {
 }
 
 export function ieltsAppUrl(): string {
-  return (process.env.IELTS_APP_URL?.trim() || "https://ielts-datenglishclass.vercel.app").replace(/\/+$/, "");
+  return (process.env.IELTS_APP_URL?.trim() || "https://luyendeielts-datenglishclass.vercel.app").replace(/\/+$/, "");
 }
 
 export class BridgeError extends Error {}
