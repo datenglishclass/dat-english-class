@@ -9,6 +9,7 @@ import {
   isMainTeacher,
 } from "@/lib/auth";
 import { execute, queryOne } from "@/lib/db";
+import { removeAllConnections } from "@/lib/mcp/oauth";
 
 export const dynamic = "force-dynamic";
 
@@ -43,11 +44,15 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     const password = generatePassword();
     await execute("UPDATE users SET password_hash = ? WHERE id = ?", [hashPassword(password), id]);
     await execute("DELETE FROM sessions WHERE user_id = ?", [id]);
+    await removeAllConnections(id);
     return NextResponse.json({ ok: true, password });
   }
   const lock = parsed.data.action === "lock";
   await execute("UPDATE users SET disabled = ? WHERE id = ?", [lock ? 1 : 0, id]);
-  if (lock) await execute("DELETE FROM sessions WHERE user_id = ?", [id]);
+  if (lock) {
+    await execute("DELETE FROM sessions WHERE user_id = ?", [id]);
+    await removeAllConnections(id);
+  }
   return NextResponse.json({ ok: true, disabled: lock });
 }
 

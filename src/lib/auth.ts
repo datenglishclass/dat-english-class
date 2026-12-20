@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
+import { actingUser } from "./acting-user";
 import { execute, queryOne } from "./db";
 import type { SessionUser, UserRole } from "./types";
 
@@ -97,6 +98,10 @@ export async function destroySession(): Promise<void> {
 }
 
 export async function getCurrentUser(): Promise<SessionUser | null> {
+  // Set only by the Claude connector, after it checked the teacher's token
+  const acting = actingUser();
+  if (acting) return acting;
+
   const cookieStore = await cookies();
   const val = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (!val) return null;

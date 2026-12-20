@@ -4,6 +4,7 @@ import { z } from "zod";
 import { ensureBootstrapped } from "@/lib/bootstrap";
 import { execute, queryOne } from "@/lib/db";
 import { getCurrentUser, hashPassword, verifyPassword } from "@/lib/auth";
+import { removeAllConnections } from "@/lib/mcp/oauth";
 
 const schema = z.object({
   currentPassword: z.string().min(1),
@@ -46,5 +47,6 @@ export async function POST(req: Request) {
     user.id,
     currentToken,
   ]);
+  await removeAllConnections(user.id);
   return NextResponse.json({ ok: true });
 }

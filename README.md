@@ -36,3 +36,11 @@
 - **Học sinh lớp IELTS 7.0 Evening (`DAT-70T24`):**
   - `khoa@student.vn` — Vũ Đăng Khoa
   - `ngoc@student.vn` — Đỗ Bảo Ngọc
+
+## Kết nối Claude (MCP)
+
+Thầy cô thêm `https://<tên-miền>/api/mcp` làm custom connector trong Claude, đăng nhập trên web rồi bấm **Cho phép**. Xem và ngắt kết nối ở trang Tài khoản.
+
+- `src/app/api/mcp` là máy chủ MCP; các công cụ nằm ở `src/lib/mcp/tools-read.ts` và `tools-write.ts`, gọi lại đúng các route của web nên dùng chung quyền và kiểm tra.
+- `src/lib/mcp/oauth.ts` lo đăng nhập (OAuth + PKCE), chỉ chấp nhận quay về `claude.ai`, `claude.com` hoặc máy của thầy cô. Không cần thêm biến môi trường; token ký bằng `SESSION_SECRET`.
+- Cố ý không có công cụ xóa, mật khẩu, thêm/xóa tài khoản hay sao lưu.

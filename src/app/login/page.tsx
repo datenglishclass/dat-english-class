@@ -65,6 +65,12 @@ export default function LoginPage() {
         setLoading(false);
         return;
       }
+      // Came from "connect Claude": go back there. Only that page, never another site.
+      const next = new URLSearchParams(window.location.search).get("next") ?? "";
+      if (next.startsWith("/oauth/authorize?")) {
+        window.location.assign(next);
+        return;
+      }
       router.push(data.user.role === "teacher" ? "/teacher/classes" : "/student");
       router.refresh();
     } catch {

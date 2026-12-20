@@ -4,6 +4,7 @@ import { getCurrentUser, isMainTeacher } from "@/lib/auth";
 import { AppShell } from "@/components/AppShell";
 import { ChangePasswordForm } from "@/components/ChangePasswordForm";
 import { TeacherTeamPanel } from "@/components/TeacherTeamPanel";
+import { ClaudeConnectPanel } from "@/components/ClaudeConnectPanel";
 import { BackupPanel } from "@/components/BackupPanel";
 import { PushSettingsCard } from "@/components/PushControls";
 import { LogoutButton } from "@/components/LogoutButton";
@@ -45,6 +46,7 @@ export default async function AccountPage() {
               <ChangePasswordForm />
             </div>
             <div className="space-y-4">
+              <ClaudeConnectPanel />
               <TeacherTeamPanel />
               <BackupPanel />
             </div>
@@ -52,6 +54,7 @@ export default async function AccountPage() {
         ) : (
           <div className="max-w-md space-y-4">
             <PushSettingsCard />
+            {user.role === "teacher" && <ClaudeConnectPanel />}
             <ChangePasswordForm />
           </div>
         )}

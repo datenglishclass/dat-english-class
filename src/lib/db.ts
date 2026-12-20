@@ -109,6 +109,8 @@ export const APP_TABLES = [
   "message_reads",
   "push_subscriptions",
   "notify_log",
+  "oauth_codes",
+  "mcp_grants",
 ];
 
 const SCHEMA_STATEMENTS: string[] = [
@@ -311,6 +313,26 @@ const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS notify_log (
     key TEXT PRIMARY KEY,
     created_at TEXT NOT NULL
+  )`,
+  // Claude connector (lib/mcp/oauth.ts): login codes and connections, hashes only
+  `CREATE TABLE IF NOT EXISTS oauth_codes (
+    code_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    client_id TEXT NOT NULL,
+    redirect_uri TEXT NOT NULL,
+    code_challenge TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS mcp_grants (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    client_id TEXT NOT NULL,
+    refresh_hash TEXT NOT NULL UNIQUE,
+    prev_refresh_hash TEXT NOT NULL DEFAULT '',
+    refreshed_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    last_used_at TEXT NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS idx_messages_thread ON messages(class_id, student_id, created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_message_files_class ON message_files(class_id)`,

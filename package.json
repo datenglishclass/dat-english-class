@@ -14,6 +14,7 @@
     "seed": "node --experimental-strip-types scripts/seed.ts"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@supabase/supabase-js": "^2.120.0",
     "@types/pg": "^8.23.1",
     "@types/three": "^0.187.0",

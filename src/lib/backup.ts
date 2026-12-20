@@ -10,6 +10,8 @@ const SKIP = new Set([
   "message_reads",
   "push_subscriptions",
   "notify_log",
+  "oauth_codes",
+  "mcp_grants",
 ]);
 const KEEP_LATEST = 12; // about three months of weekly backups
 export const BACKUP_PREFIX = "backups/";
