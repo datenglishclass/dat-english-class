@@ -647,6 +647,25 @@ async function updateProgress(studentId: string, readable: Set<string>, raw: unk
   return summary;
 }
 
+/**
+ * One-time fix for the launch day (21/12/2026). Before spaced repetition was
+ * enforced, every right answer moved a word up a box, so a student who played
+ * a set many times that day could reach "Đã thuộc" in one sitting. Anything
+ * learned that day goes back to box 1, due 22/12. Rows touched later are left
+ * alone, and once applied the WHERE clause matches nothing, so running it on
+ * every cold start is harmless. Safe to delete after January 2027.
+ */
+const LAUNCH_DAY_END = "2026-12-21T17:00:00.000Z"; // 22/12/2026 00:00 Vietnam time
+export async function resetLaunchDayCramming(): Promise<number> {
+  const { changes } = await execute(
+    `UPDATE vocab_progress SET box = 1, due_at = ?
+     WHERE last_seen_at < ? AND (box > 1 OR (box = 1 AND due_at <> ?))`,
+    [LAUNCH_DAY_END, LAUNCH_DAY_END, LAUNCH_DAY_END]
+  );
+  if (changes > 0) console.log(`vocab: launch-day reset moved ${changes} words back to box 1`);
+  return changes;
+}
+
 /* ------------------------------------------------------------------ */
 /* Review: words due again (spaced repetition) across readable sets    */
 /* ------------------------------------------------------------------ */

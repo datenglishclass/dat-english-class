@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import { ensureBootstrapped } from "../bootstrap";
 import { getCurrentUser } from "../auth";
 import type { SessionUser } from "../types";
-import { VocabError } from "./server";
+import { VocabError, resetLaunchDayCramming } from "./server";
+
+let launchFix: Promise<unknown> | null = null;
 
 /** Run a vocab API handler: signed-in check, VocabError → its status, JSON out. */
 export async function vocabRoute(
@@ -10,6 +12,11 @@ export async function vocabRoute(
   opts: { role?: "teacher" | "student" } = {}
 ): Promise<NextResponse> {
   await ensureBootstrapped();
+  launchFix ??= resetLaunchDayCramming().catch((err) => {
+    launchFix = null;
+    console.error("vocab launch-day reset failed", err);
+  });
+  await launchFix;
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Chưa đăng nhập." }, { status: 401 });
   if (opts.role && user.role !== opts.role) {
