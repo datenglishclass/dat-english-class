@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import {
   BookOpen,
   ClipboardCheck,
+  Gamepad2,
   Flame,
   Home,
   LayoutGrid,
@@ -79,7 +80,7 @@ export function AppShell({
               <nav className="hidden sm:flex items-center gap-1 rounded-full bg-[#eef5ff] p-1 border border-[#d6e6fb]">
                 <Link
                   href="/teacher/classes"
-                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-semibold transition ${
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 lg:px-4 py-1.5 text-sm font-semibold transition ${
                     pathname.startsWith("/teacher/classes") ||
                     pathname.startsWith("/teacher/grading") ||
                     pathname.startsWith("/teacher/today")
@@ -92,7 +93,7 @@ export function AppShell({
                 </Link>
                 <Link
                   href="/teacher/homework"
-                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-semibold transition ${
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 lg:px-4 py-1.5 text-sm font-semibold transition ${
                     pathname.startsWith("/teacher/homework")
                       ? "bg-white text-[#10243f] shadow-xs"
                       : "text-[#4b6584] hover:text-[#10243f]"
@@ -103,7 +104,7 @@ export function AppShell({
                 </Link>
                 <Link
                   href="/teacher/curriculums"
-                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-semibold transition ${
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 lg:px-4 py-1.5 text-sm font-semibold transition ${
                     pathname.startsWith("/teacher/curriculums")
                       ? "bg-white text-[#10243f] shadow-xs"
                       : "text-[#4b6584] hover:text-[#10243f]"
@@ -113,8 +114,19 @@ export function AppShell({
                   Giáo trình
                 </Link>
                 <Link
+                  href="/teacher/tu-vung"
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 lg:px-4 py-1.5 text-sm font-semibold transition ${
+                    pathname.startsWith("/teacher/tu-vung")
+                      ? "bg-white text-[#10243f] shadow-xs"
+                      : "text-[#4b6584] hover:text-[#10243f]"
+                  }`}
+                >
+                  <Gamepad2 className="h-4 w-4 text-[#7c5cff]" />
+                  Từ vựng
+                </Link>
+                <Link
                   href="/teacher/leaderboard"
-                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-semibold transition ${
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 lg:px-4 py-1.5 text-sm font-semibold transition ${
                     pathname.startsWith("/teacher/leaderboard")
                       ? "bg-white text-[#10243f] shadow-xs"
                       : "text-[#4b6584] hover:text-[#10243f]"
@@ -128,7 +140,7 @@ export function AppShell({
               <nav className="hidden sm:flex items-center gap-1 rounded-full bg-[#eef5ff] p-1 border border-[#d6e6fb]">
                 <Link
                   href="/student"
-                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-semibold transition ${
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 lg:px-4 py-1.5 text-sm font-semibold transition ${
                     pathname === "/student" ||
                     pathname.startsWith("/student/assignments")
                       ? "bg-white text-[#10243f] shadow-xs"
@@ -140,7 +152,7 @@ export function AppShell({
                 </Link>
                 <Link
                   href="/student/feedback"
-                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-semibold transition ${
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 lg:px-4 py-1.5 text-sm font-semibold transition ${
                     pathname.startsWith("/student/feedback")
                       ? "bg-white text-[#10243f] shadow-xs"
                       : "text-[#4b6584] hover:text-[#10243f]"
@@ -150,8 +162,19 @@ export function AppShell({
                   Feedback
                 </Link>
                 <Link
+                  href="/student/tu-vung"
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 lg:px-4 py-1.5 text-sm font-semibold transition ${
+                    pathname.startsWith("/student/tu-vung")
+                      ? "bg-white text-[#10243f] shadow-xs"
+                      : "text-[#4b6584] hover:text-[#10243f]"
+                  }`}
+                >
+                  <Gamepad2 className="h-4 w-4 text-[#7c5cff]" />
+                  Từ vựng
+                </Link>
+                <Link
                   href="/student/streak"
-                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-semibold transition ${
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 lg:px-4 py-1.5 text-sm font-semibold transition ${
                     pathname.startsWith("/student/streak")
                       ? "bg-white text-[#10243f] shadow-xs"
                       : "text-[#4b6584] hover:text-[#10243f]"
@@ -184,7 +207,7 @@ export function AppShell({
             </Link>
             <Link
               href="/"
-              className="hidden xl:inline-flex items-center gap-1 rounded-full border border-[#dce8f8] bg-white px-3 py-1.5 text-xs font-semibold text-[#4b6584] hover:border-[#256fe5] hover:text-[#10243f] transition"
+              className="hidden 2xl:inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[#dce8f8] bg-white px-3 py-1.5 text-xs font-semibold text-[#4b6584] hover:border-[#256fe5] hover:text-[#10243f] transition"
               title="Xem trang chủ website"
             >
               <Home className="h-3.5 w-3.5" />
@@ -194,7 +217,7 @@ export function AppShell({
             <Link
               href="/account"
               title="Tài khoản · đổi mật khẩu"
-              className="flex items-center gap-2 rounded-full bg-[#f3f8ff] p-1 xl:px-3 xl:py-1.5 border border-[#dce8f8] hover:border-[#256fe5] transition"
+              className="flex items-center gap-2 rounded-full bg-[#f3f8ff] p-1 2xl:px-3 2xl:py-1.5 border border-[#dce8f8] hover:border-[#256fe5] transition"
             >
               <span
                 className="flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold text-white"
@@ -202,7 +225,7 @@ export function AppShell({
               >
                 {user.name.trim().slice(0, 1).toUpperCase()}
               </span>
-              <div className="hidden xl:block leading-tight">
+              <div className="hidden 2xl:block whitespace-nowrap leading-tight">
                 <p className="text-xs font-bold text-[#10243f]">{user.name}</p>
                 <p className="text-[12px] text-[#5c7494]">
                   {isTeacher ? "Giáo viên" : "Học sinh"}
@@ -213,18 +236,19 @@ export function AppShell({
             <button
               type="button"
               onClick={handleLogout}
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-[#dce8f8] bg-white px-3 py-1.5 text-xs font-semibold text-[#4b6584] hover:border-[#10243f] hover:text-[#10243f] transition cursor-pointer"
+              className="hidden sm:inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#dce8f8] bg-white px-3 py-1.5 text-xs font-semibold text-[#4b6584] hover:border-[#10243f] hover:text-[#10243f] transition cursor-pointer"
               title="Đăng xuất"
+              aria-label="Đăng xuất"
             >
               <LogOut className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Đăng xuất</span>
+              <span className="hidden xl:inline">Đăng xuất</span>
             </button>
           </div>
         </div>
 
         {/* Mobile quick nav */}
         {isTeacher ? (
-          <div className="flex sm:hidden border-t border-[#e5eefb] px-4 py-2 gap-1.5 bg-[#f8fbff]">
+          <div className="flex sm:hidden border-t border-[#e5eefb] px-3 py-2 gap-1 bg-[#f8fbff] [&>a]:whitespace-nowrap">
             <Link
               href="/teacher/classes"
               className={`flex-1 text-center rounded-full py-1.5 text-[12px] font-bold ${
@@ -256,6 +280,16 @@ export function AppShell({
               Giáo trình
             </Link>
             <Link
+              href="/teacher/tu-vung"
+              className={`flex-1 text-center rounded-full py-1.5 text-[12px] font-bold ${
+                pathname.startsWith("/teacher/tu-vung")
+                  ? "bg-[#7c5cff] text-white"
+                  : "bg-white text-[#4b6584] border border-[#dce8f8]"
+              }`}
+            >
+              Từ vựng
+            </Link>
+            <Link
               href="/teacher/leaderboard"
               className={`flex-1 text-center rounded-full py-1.5 text-[12px] font-bold ${
                 pathname.startsWith("/teacher/leaderboard")
@@ -267,7 +301,7 @@ export function AppShell({
             </Link>
           </div>
         ) : (
-          <div className="flex sm:hidden border-t border-[#e5eefb] px-4 py-2 gap-2 bg-[#f8fbff]">
+          <div className="flex sm:hidden border-t border-[#e5eefb] px-3 py-2 gap-1.5 bg-[#f8fbff] [&>a]:whitespace-nowrap">
             <Link
               href="/student"
               className={`flex-1 text-center rounded-full py-1.5 text-xs font-bold ${
@@ -288,6 +322,16 @@ export function AppShell({
               }`}
             >
               Feedback
+            </Link>
+            <Link
+              href="/student/tu-vung"
+              className={`flex-1 text-center rounded-full py-1.5 text-xs font-bold ${
+                pathname.startsWith("/student/tu-vung")
+                  ? "bg-[#7c5cff] text-white"
+                  : "bg-white text-[#4b6584] border border-[#dce8f8]"
+              }`}
+            >
+              Từ vựng
             </Link>
             <Link
               href="/student/streak"

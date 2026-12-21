@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Lets a local test server build into its own folder next to the real build.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   output: process.env.DOCKER_BUILD === "1" ? "standalone" : undefined,
   serverExternalPackages: ["node:sqlite", "pg", "web-push"],
   async headers() {

@@ -15,3 +15,6 @@ data-test/
 !.env.example
 # local test data / build info
 tsconfig.tsbuildinfo
+
+# local test builds (NEXT_DIST_DIR)
+.next-*/

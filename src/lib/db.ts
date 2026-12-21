@@ -111,6 +111,13 @@ export const APP_TABLES = [
   "notify_log",
   "oauth_codes",
   "mcp_grants",
+  "vocab_sets",
+  "vocab_items",
+  "vocab_progress",
+  "vocab_plays",
+  "vocab_badges",
+  "vocab_week_awards",
+  "vocab_hidden",
 ];
 
 const SCHEMA_STATEMENTS: string[] = [
@@ -334,6 +341,76 @@ const SCHEMA_STATEMENTS: string[] = [
     created_at TEXT NOT NULL,
     last_used_at TEXT NOT NULL
   )`,
+  // Đua từ vựng: class word sets (teacher) and personal sets (student, may be shared to a class)
+  `CREATE TABLE IF NOT EXISTS vocab_sets (
+    id TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    class_id TEXT REFERENCES classes(id) ON DELETE SET NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('class', 'personal')),
+    title TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    shared INTEGER NOT NULL DEFAULT 0,
+    item_count INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS vocab_items (
+    id TEXT PRIMARY KEY,
+    set_id TEXT NOT NULL REFERENCES vocab_sets(id) ON DELETE CASCADE,
+    order_index INTEGER NOT NULL,
+    term TEXT NOT NULL,
+    meaning TEXT NOT NULL,
+    ipa TEXT NOT NULL DEFAULT '',
+    pos TEXT NOT NULL DEFAULT '',
+    example TEXT NOT NULL DEFAULT ''
+  )`,
+  `CREATE TABLE IF NOT EXISTS vocab_progress (
+    student_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    item_id TEXT NOT NULL REFERENCES vocab_items(id) ON DELETE CASCADE,
+    box INTEGER NOT NULL DEFAULT 0,
+    right_count INTEGER NOT NULL DEFAULT 0,
+    wrong_count INTEGER NOT NULL DEFAULT 0,
+    last_seen_at TEXT NOT NULL,
+    due_at TEXT NOT NULL,
+    PRIMARY KEY (student_id, item_id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS vocab_plays (
+    id TEXT PRIMARY KEY,
+    student_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    class_id TEXT REFERENCES classes(id) ON DELETE SET NULL,
+    set_id TEXT,
+    game TEXT NOT NULL,
+    correct INTEGER NOT NULL DEFAULT 0,
+    total INTEGER NOT NULL DEFAULT 0,
+    max_combo INTEGER NOT NULL DEFAULT 0,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    xp INTEGER NOT NULL DEFAULT 0,
+    day TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS vocab_badges (
+    student_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    badge_id TEXT NOT NULL,
+    earned_at TEXT NOT NULL,
+    PRIMARY KEY (student_id, badge_id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS vocab_week_awards (
+    class_id TEXT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+    week_start TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (class_id, week_start)
+  )`,
+  `CREATE TABLE IF NOT EXISTS vocab_hidden (
+    student_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_vocab_sets_class ON vocab_sets(class_id, kind)`,
+  `CREATE INDEX IF NOT EXISTS idx_vocab_sets_owner ON vocab_sets(owner_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_vocab_items_set ON vocab_items(set_id, order_index)`,
+  `CREATE INDEX IF NOT EXISTS idx_vocab_plays_class ON vocab_plays(class_id, day)`,
+  `CREATE INDEX IF NOT EXISTS idx_vocab_plays_student ON vocab_plays(student_id, day)`,
+  `CREATE INDEX IF NOT EXISTS idx_vocab_plays_set ON vocab_plays(set_id, game)`,
+  `CREATE INDEX IF NOT EXISTS idx_vocab_progress_due ON vocab_progress(student_id, due_at)`,
   `CREATE INDEX IF NOT EXISTS idx_messages_thread ON messages(class_id, student_id, created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_message_files_class ON message_files(class_id)`,
   `CREATE INDEX IF NOT EXISTS idx_push_user ON push_subscriptions(user_id)`,

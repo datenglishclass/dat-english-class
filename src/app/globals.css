@@ -358,3 +358,52 @@ body {
     animation: none !important;
   }
 }
+
+/* ---------- Đua từ vựng (hướng C · Bầu trời DAT) ---------- */
+.vocab-sky {
+  background: linear-gradient(170deg, #1757bd 0%, #3b8af0 70%, #7cb6ff 100%);
+}
+.vocab-word {
+  font-family: var(--font-editorial), Georgia, serif;
+  font-style: italic;
+}
+@keyframes vocabPop {
+  0% { transform: scale(0.92); }
+  60% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+@keyframes vocabShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-6px); }
+  75% { transform: translateX(6px); }
+}
+@keyframes vocabBob {
+  0%, 100% { transform: translateY(0) rotate(-4deg); }
+  50% { transform: translateY(-3px) rotate(2deg); }
+}
+@keyframes vocabConfetti {
+  0% { transform: translate3d(0, -20px, 0) rotate(0deg); opacity: 1; }
+  100% { transform: translate3d(var(--dx, 0px), 105vh, 0) rotate(720deg); opacity: 0.9; }
+}
+@keyframes vocabFlip {
+  from { transform: rotateY(90deg); }
+  to { transform: rotateY(0deg); }
+}
+.vocab-pop { animation: vocabPop 0.32s ease-out; }
+.vocab-shake { animation: vocabShake 0.3s ease-in-out; }
+.vocab-bob { animation: vocabBob 1.6s ease-in-out infinite; }
+.vocab-flip { animation: vocabFlip 0.28s ease-out; }
+.vocab-confetti-piece {
+  position: fixed;
+  top: 0;
+  width: 9px;
+  height: 14px;
+  border-radius: 2px;
+  z-index: 60;
+  pointer-events: none;
+  animation: vocabConfetti 2.4s cubic-bezier(0.25, 0.6, 0.4, 1) forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vocab-pop, .vocab-shake, .vocab-bob, .vocab-flip { animation: none; }
+  .vocab-confetti-piece { display: none; }
+}
