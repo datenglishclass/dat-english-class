@@ -2,8 +2,13 @@ import crypto from "node:crypto";
 import { execute, queryAll, queryOne } from "../db";
 import type { SessionUser } from "../types";
 import {
+  EMPTY_SRS,
   GAME_IDS,
+  LEITNER_DAYS,
   LIMITS,
+  MASTERED_BOX,
+  MAX_BOX,
+  ON_TIME_XP,
   VOCAB_BADGES,
   addDays,
   baseXp,
@@ -11,8 +16,10 @@ import {
   monthStart,
   normalizeItems,
   vnDay,
+  vnDayStartIso,
   vnHour,
   weekStart,
+  type SrsSummary,
   type VocabBadgeDef,
   type VocabDraftItem,
 } from "./shared";
@@ -28,6 +35,8 @@ export interface VocabSetSummary {
   note: string;
   itemCount: number;
   mastered: number;
+  /** words of this set due for review today */
+  due: number;
   shared: boolean;
   ownerId: string;
   ownerName: string;
@@ -44,6 +53,8 @@ export interface VocabItem {
   pos: string;
   example: string;
   box: number;
+  /** next review (ISO); null for a word the student has never answered */
+  due: string | null;
 }
 
 export interface RaceGhost {
@@ -86,7 +97,6 @@ export class VocabError extends Error {
 
 const MAX_PERSONAL_SETS = 30;
 const DAILY_XP_CAP = 1500;
-const LEITNER_DAYS = [0, 1, 2, 4, 7, 15];
 
 function newId(prefix: string): string {
   return `${prefix}-${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
@@ -96,7 +106,7 @@ function marks(n: number): string {
   return Array.from({ length: n }, () => "?").join(", ");
 }
 
-function toSummary(r: SetRow, mastered = 0): VocabSetSummary {
+function toSummary(r: SetRow, mastered = 0, due = 0): VocabSetSummary {
   return {
     id: r.id,
     kind: r.kind,
@@ -104,6 +114,7 @@ function toSummary(r: SetRow, mastered = 0): VocabSetSummary {
     note: r.note,
     itemCount: Number(r.item_count) || 0,
     mastered,
+    due,
     shared: Number(r.shared) === 1,
     ownerId: r.owner_id,
     ownerName: r.owner_name ?? "",
@@ -178,16 +189,19 @@ async function resolveClass(user: SessionUser, wanted: string | null | undefined
   return classes[0]?.id ?? null;
 }
 
-async function masteredBySet(studentId: string, setIds: string[]): Promise<Map<string, number>> {
-  const out = new Map<string, number>();
+async function progressBySet(studentId: string, setIds: string[]): Promise<Map<string, { mastered: number; due: number }>> {
+  const out = new Map<string, { mastered: number; due: number }>();
   if (setIds.length === 0) return out;
-  const rows = await queryAll<{ set_id: string; n: number }>(
-    `SELECT i.set_id, COUNT(*) AS n FROM vocab_progress p JOIN vocab_items i ON i.id = p.item_id
-     WHERE p.student_id = ? AND p.box >= 3 AND i.set_id IN (${marks(setIds.length)})
+  const rows = await queryAll<{ set_id: string; mastered: number; due: number }>(
+    `SELECT i.set_id,
+            SUM(CASE WHEN p.box >= ? THEN 1 ELSE 0 END) AS mastered,
+            SUM(CASE WHEN p.due_at <= ? THEN 1 ELSE 0 END) AS due
+     FROM vocab_progress p JOIN vocab_items i ON i.id = p.item_id
+     WHERE p.student_id = ? AND i.set_id IN (${marks(setIds.length)})
      GROUP BY i.set_id`,
-    [studentId, ...setIds]
+    [MASTERED_BOX, new Date().toISOString(), studentId, ...setIds]
   );
-  for (const r of rows) out.set(r.set_id, Number(r.n));
+  for (const r of rows) out.set(r.set_id, { mastered: Number(r.mastered ?? 0), due: Number(r.due ?? 0) });
   return out;
 }
 
@@ -207,8 +221,9 @@ export async function getSetDetail(user: SessionUser, setId: string, classIdWant
     pos: string;
     example: string;
     box: number | null;
+    due_at: string | null;
   }>(
-    `SELECT i.id, i.term, i.meaning, i.ipa, i.pos, i.example, p.box
+    `SELECT i.id, i.term, i.meaning, i.ipa, i.pos, i.example, p.box, p.due_at
      FROM vocab_items i
      LEFT JOIN vocab_progress p ON p.item_id = i.id AND p.student_id = ?
      WHERE i.set_id = ? ORDER BY i.order_index`,
@@ -239,9 +254,11 @@ export async function getSetDetail(user: SessionUser, setId: string, classIdWant
     if (mine) ghosts.push({ name: "Kỷ lục", correct: Number(mine.best), color: "#FFFFFF", isMe: true });
   }
 
-  const mastered = items.filter((i) => Number(i.box ?? 0) >= 3).length;
+  const mastered = items.filter((i) => Number(i.box ?? 0) >= MASTERED_BOX).length;
+  const nowIso = new Date().toISOString();
+  const dueNow = items.filter((i) => i.due_at && i.due_at <= nowIso).length;
   return {
-    set: { ...toSummary(set, mastered), canEdit: canEdit(user, set) },
+    set: { ...toSummary(set, mastered, dueNow), canEdit: canEdit(user, set) },
     items: items.map<VocabItem>((i) => ({
       id: i.id,
       term: i.term,
@@ -250,6 +267,7 @@ export async function getSetDetail(user: SessionUser, setId: string, classIdWant
       pos: i.pos,
       example: i.example,
       box: Number(i.box ?? 0),
+      due: i.due_at ?? null,
     })),
     ghosts,
     classId,
@@ -445,7 +463,7 @@ async function totalXp(studentId: string): Promise<number> {
 
 async function masteredTotal(studentId: string): Promise<number> {
   const row = await queryOne<{ n: number }>(
-    "SELECT COUNT(*) AS n FROM vocab_progress WHERE student_id = ? AND box >= 3",
+    `SELECT COUNT(*) AS n FROM vocab_progress WHERE student_id = ? AND box >= ${MASTERED_BOX}`,
     [studentId]
   );
   return Number(row?.n ?? 0);
@@ -481,10 +499,16 @@ export async function recordPlay(user: SessionUser, body: Record<string, unknown
   const now = new Date();
   const day = vnDay(now);
 
+  const tooFast = durationMs < total * 350 || (game === "race" && durationMs > 70_000);
+
+  // Spaced repetition first: a play too fast to be real moves no word.
+  const srs = tooFast ? EMPTY_SRS : await updateProgress(user.id, readable, body.results);
+
   // XP: recomputed here. Too fast to be real → 0; repeats of the same game on
   // the same set the same day earn less; a daily cap keeps the race fair.
-  let xp = baseXp(game, correct, total, maxCombo);
-  const tooFast = durationMs < total * 350 || (game === "race" && durationMs > 70_000);
+  // Words answered right on their review day earn a bonus, so spacing pays
+  // more than cramming (a word is only due once per interval).
+  let xp = baseXp(game, correct, total, maxCombo) + Math.min(srs.onTime, 40) * ON_TIME_XP;
   if (tooFast) xp = 0;
   const repeats = await queryOne<{ n: number }>(
     `SELECT COUNT(*) AS n FROM vocab_plays WHERE student_id = ? AND game = ? AND day = ? AND ${
@@ -520,8 +544,6 @@ export async function recordPlay(user: SessionUser, body: Record<string, unknown
     [newId("vp"), user.id, classId, setId, game, correct, total, maxCombo, durationMs, xp, day, now.toISOString()]
   );
 
-  await updateProgress(user.id, readable, body.results, game);
-
   // Badges
   const days = await playDays(user.id);
   const streak = currentStreak(days, day);
@@ -549,11 +571,23 @@ export async function recordPlay(user: SessionUser, body: Record<string, unknown
   if (game === "review" && total >= 10) ids.push("reviewer");
   const newBadges = await grant(user.id, ids);
 
-  return { xp, xpTotal: xpAll, streak, mastered, newBadges, beatAll, note: repeatNote };
+  return { xp, xpTotal: xpAll, streak, mastered, newBadges, beatAll, note: repeatNote, srs };
 }
 
-async function updateProgress(studentId: string, readable: Set<string>, raw: unknown, game: string) {
-  if (!Array.isArray(raw) || raw.length === 0) return;
+/**
+ * Leitner update for one play. `raw` is the list of answers ({itemId, ok}),
+ * a word may appear several times (asked again after a mistake).
+ *
+ * - Any wrong answer: the word is forgotten → box 1, review tomorrow
+ *   (a brand-new word answered only wrong stays new and due today).
+ * - All right and the word is due (or new): up one box, next review after
+ *   LEITNER_DAYS of the new box, counted from midnight Vietnam time.
+ * - All right but not due yet: early practice. Box and review day stay as
+ *   they are, so playing the same set five times today is not five reviews.
+ */
+async function updateProgress(studentId: string, readable: Set<string>, raw: unknown): Promise<SrsSummary> {
+  const summary: SrsSummary = { ...EMPTY_SRS };
+  if (!Array.isArray(raw) || raw.length === 0) return summary;
   const tally = new Map<string, { ok: number; bad: number }>();
   for (const r of raw.slice(0, 400)) {
     const rec = (r ?? {}) as Record<string, unknown>;
@@ -564,29 +598,40 @@ async function updateProgress(studentId: string, readable: Set<string>, raw: unk
     tally.set(rec.itemId, t);
   }
   const ids = [...tally.keys()].slice(0, 200);
-  if (ids.length === 0) return;
+  if (ids.length === 0) return summary;
   const items = await queryAll<{ id: string; set_id: string }>(
     `SELECT id, set_id FROM vocab_items WHERE id IN (${marks(ids.length)})`,
     ids
   );
   const valid = items.filter((i) => readable.has(i.set_id)).map((i) => i.id);
-  if (valid.length === 0) return;
-  const prev = await queryAll<{ item_id: string; box: number }>(
-    `SELECT item_id, box FROM vocab_progress WHERE student_id = ? AND item_id IN (${marks(valid.length)})`,
+  if (valid.length === 0) return summary;
+  const prev = await queryAll<{ item_id: string; box: number; due_at: string }>(
+    `SELECT item_id, box, due_at FROM vocab_progress WHERE student_id = ? AND item_id IN (${marks(valid.length)})`,
     [studentId, ...valid]
   );
-  const boxes = new Map(prev.map((p) => [p.item_id, Number(p.box)]));
-  const now = Date.now();
-  const nowIso = new Date(now).toISOString();
+  const before = new Map(prev.map((p) => [p.item_id, { box: Number(p.box), due: p.due_at }]));
+  const now = new Date();
+  const nowIso = now.toISOString();
   for (const id of valid) {
     const t = tally.get(id)!;
-    const before = boxes.get(id) ?? 0;
-    // Flash cards only move a word one step; quiz games trust a clean answer more.
-    let box: number;
-    if (t.bad === 0) box = Math.min(before + 1, 5);
-    else if (game === "flash") box = Math.max(before - 1, 0);
-    else box = before >= 2 ? 1 : 0;
-    const due = new Date(now + LEITNER_DAYS[box] * 86400_000).toISOString();
+    const old = before.get(id);
+    const oldBox = old?.box ?? 0;
+    const isDue = !old || old.due <= nowIso;
+    let box = oldBox;
+    let due = old?.due ?? nowIso;
+    if (t.bad > 0) {
+      summary.lapsed += 1;
+      box = oldBox >= 1 || t.ok > 0 ? 1 : 0;
+      due = vnDayStartIso(LEITNER_DAYS[box], now);
+    } else if (isDue) {
+      summary.promoted += 1;
+      if (oldBox >= 1) summary.onTime += 1;
+      box = Math.min(oldBox + 1, MAX_BOX);
+      due = vnDayStartIso(LEITNER_DAYS[box], now);
+    } else {
+      summary.early += 1;
+    }
+    if (due > nowIso && (!summary.nextDue || due < summary.nextDue)) summary.nextDue = due;
     await execute(
       `INSERT INTO vocab_progress (student_id, item_id, box, right_count, wrong_count, last_seen_at, due_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -599,6 +644,7 @@ async function updateProgress(studentId: string, readable: Set<string>, raw: unk
       [studentId, id, box, t.ok, t.bad, nowIso, due]
     );
   }
+  return summary;
 }
 
 /* ------------------------------------------------------------------ */
@@ -616,14 +662,15 @@ export async function reviewItems(studentId: string, limit = 20) {
     pos: string;
     example: string;
     box: number;
+    due_at: string;
   }>(
-    `SELECT i.id, i.term, i.meaning, i.ipa, i.pos, i.example, p.box
+    `SELECT i.id, i.term, i.meaning, i.ipa, i.pos, i.example, p.box, p.due_at
      FROM vocab_progress p JOIN vocab_items i ON i.id = p.item_id
      WHERE p.student_id = ? AND p.due_at <= ? AND i.set_id IN (${marks(readable.length)})
      ORDER BY p.box ASC, p.due_at ASC LIMIT ?`,
     [studentId, new Date().toISOString(), ...readable, limit]
   );
-  return rows.map<VocabItem>((r) => ({ ...r, box: Number(r.box) }));
+  return rows.map<VocabItem>(({ due_at, ...r }) => ({ ...r, box: Number(r.box), due: due_at }));
 }
 
 async function dueCount(studentId: string): Promise<number> {
@@ -752,8 +799,8 @@ export async function studentHome(user: SessionUser, classWanted: string | null)
     [user.id]
   );
   const all = [...classSets, ...sharedSets, ...mySets];
-  const mastered = await masteredBySet(user.id, all.map((s) => s.id));
-  const sum = (r: SetRow) => toSummary(r, mastered.get(r.id) ?? 0);
+  const progress = await progressBySet(user.id, all.map((s) => s.id));
+  const sum = (r: SetRow) => toSummary(r, progress.get(r.id)?.mastered ?? 0, progress.get(r.id)?.due ?? 0);
 
   const days = await playDays(user.id);
   const xpAll = await totalXp(user.id);
@@ -840,7 +887,7 @@ export async function teacherOverview(classId: string) {
       s.lastDay = r.last_day;
     }
     const m = await queryAll<{ student_id: string; n: number }>(
-      `SELECT student_id, COUNT(*) AS n FROM vocab_progress WHERE box >= 3 AND student_id IN (${marks(ids.length)}) GROUP BY student_id`,
+      `SELECT student_id, COUNT(*) AS n FROM vocab_progress WHERE box >= ${MASTERED_BOX} AND student_id IN (${marks(ids.length)}) GROUP BY student_id`,
       ids
     );
     for (const r of m) if (stats.get(r.student_id)) stats.get(r.student_id)!.mastered = Number(r.n);
@@ -857,7 +904,7 @@ export async function teacherOverview(classId: string) {
   if (setIds.length && ids.length) {
     const rows = await queryAll<{ set_id: string; learners: number; mastered: number }>(
       `SELECT i.set_id, COUNT(DISTINCT p.student_id) AS learners,
-              SUM(CASE WHEN p.box >= 3 THEN 1 ELSE 0 END) AS mastered
+              SUM(CASE WHEN p.box >= ${MASTERED_BOX} THEN 1 ELSE 0 END) AS mastered
        FROM vocab_progress p JOIN vocab_items i ON i.id = p.item_id
        WHERE i.set_id IN (${marks(setIds.length)}) AND p.student_id IN (${marks(ids.length)})
        GROUP BY i.set_id`,

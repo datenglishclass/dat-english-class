@@ -106,6 +106,60 @@ export function addDays(day: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/* ------------------------------------------------------------------ */
+/* Spaced repetition (Leitner)                                         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Days until the next review once a word reaches each box. A word only moves
+ * up a box when it is answered correctly on or after its due day, so the gaps
+ * grow 1 → 3 → 7 → 14 → 30 days. Any wrong answer sends it back to box 1.
+ */
+export const LEITNER_DAYS = [0, 1, 3, 7, 14, 30];
+export const MAX_BOX = 5;
+/** "Đã thuộc": still remembered after a gap of at least 3 days. */
+export const MASTERED_BOX = 3;
+/** Extra xu for each word answered correctly on its review day. */
+export const ON_TIME_XP = 5;
+
+/** Midnight (Vietnam time) `days` days after the day of `at`, as an ISO string. */
+export function vnDayStartIso(days: number, at: Date | number = Date.now()): string {
+  return new Date(`${addDays(vnDay(at), days)}T00:00:00+07:00`).toISOString();
+}
+
+/** Whole Vietnam days from today until `dueIso` (0 or less = due now). */
+export function daysUntil(dueIso: string, at: Date | number = Date.now()): number {
+  const a = Date.parse(`${vnDay(at)}T00:00:00Z`);
+  const b = Date.parse(`${vnDay(Date.parse(dueIso))}T00:00:00Z`);
+  return Math.round((b - a) / 86400_000);
+}
+
+/** "hôm nay", "ngày mai", "3 ngày nữa", "thứ Hai 28/12"… */
+export function dueLabel(dueIso: string, at: Date | number = Date.now()): string {
+  const d = daysUntil(dueIso, at);
+  if (d <= 0) return "hôm nay";
+  if (d === 1) return "ngày mai";
+  if (d < 7) return `${d} ngày nữa`;
+  const day = vnDay(Date.parse(dueIso));
+  return `${day.slice(8, 10)}/${day.slice(5, 7)}`;
+}
+
+/** What a play did to the schedule, shown on the results screen. */
+export interface SrsSummary {
+  /** words that moved up a box (answered right on their due day) */
+  promoted: number;
+  /** of those, words that were real spaced reviews (box 1+), worth bonus xu */
+  onTime: number;
+  /** words answered wrong: back to box 1 (or still new) */
+  lapsed: number;
+  /** words answered right before their due day: box unchanged */
+  early: number;
+  /** earliest next review among the words of this play */
+  nextDue: string | null;
+}
+
+export const EMPTY_SRS: SrsSummary = { promoted: 0, onTime: 0, lapsed: 0, early: 0, nextDue: null };
+
 /** Monday of the week that holds `day` (YYYY-MM-DD). */
 export function weekStart(day: string): string {
   const d = new Date(`${day}T00:00:00Z`);

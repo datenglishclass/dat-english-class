@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronRight, Flame, Plus, RotateCcw, Trophy, Users } from "lucide-react";
 import type { LeaderRow, VocabSetSummary } from "@/lib/vocab/server";
-import { VOCAB_BADGES, VOCAB_GAMES } from "@/lib/vocab/shared";
+import { ON_TIME_XP, VOCAB_BADGES, VOCAB_GAMES } from "@/lib/vocab/shared";
 import { Avatar, BadgeMedal, Chip, GameIcon, ProgressBar, SkyHeader, api, formatXu } from "./ui";
 
 type HomeData = {
@@ -137,6 +137,7 @@ export function VocabHome({ initialClass }: { initialClass: string | null }) {
               <h2 className="vocab-word text-[28px] leading-tight text-[#10243F]">{featured.title}</h2>
               <p className="text-[13px] text-[#4B6584]">
                 {featured.itemCount} từ · đã thuộc {featured.mastered}/{featured.itemCount}
+                {featured.due > 0 ? ` · ${featured.due} từ cần ôn` : ""}
               </p>
               <ProgressBar value={featured.mastered} total={featured.itemCount} />
               <div className="mt-1 grid grid-cols-2 gap-2">
@@ -155,6 +156,22 @@ export function VocabHome({ initialClass }: { initialClass: string | null }) {
             </div>
           )}
         </div>
+
+        {stats.due > 0 && (
+          <Link
+            href={playHref("", "review", classId)}
+            className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-[#F5C66B] bg-[#FFF4DE] px-4 py-3"
+          >
+            <span className="flex items-center gap-3">
+              <RotateCcw className="h-5 w-5 text-[#9A5B00]" aria-hidden="true" />
+              <span>
+                <span className="block text-[15px] font-extrabold text-[#7A4A00]">{stats.due} từ đến hạn ôn</span>
+                <span className="block text-[12px] text-[#7A4A00]">Ôn đúng lúc sắp quên là nhớ lâu nhất · +{ON_TIME_XP} xu mỗi từ ôn đúng hẹn</span>
+              </span>
+            </span>
+            <span className="rounded-full bg-[#7A4A00] px-3 py-1.5 text-[13px] font-extrabold text-white">Ôn ngay</span>
+          </Link>
+        )}
 
         {featured && (
           <section className="mt-5 px-1" aria-labelledby="vh-games">
@@ -177,22 +194,6 @@ export function VocabHome({ initialClass }: { initialClass: string | null }) {
               ))}
             </div>
           </section>
-        )}
-
-        {stats.due > 0 && (
-          <Link
-            href={playHref("", "review", classId)}
-            className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-[#F5C66B] bg-[#FFF4DE] px-4 py-3"
-          >
-            <span className="flex items-center gap-3">
-              <RotateCcw className="h-5 w-5 text-[#9A5B00]" aria-hidden="true" />
-              <span>
-                <span className="block text-[15px] font-extrabold text-[#7A4A00]">{stats.due} từ đến hạn ôn</span>
-                <span className="block text-[12px] text-[#7A4A00]">Ôn đúng lúc sắp quên là nhớ lâu nhất</span>
-              </span>
-            </span>
-            <span className="rounded-full bg-[#7A4A00] px-3 py-1.5 text-[13px] font-extrabold text-white">Ôn ngay</span>
-          </Link>
         )}
 
         <SetList title="Bộ từ của lớp" sets={data.classSets.slice(featured ? 1 : 0)} classId={classId} empty={featured ? "" : "Chưa có bộ từ nào."} />
@@ -341,6 +342,9 @@ function SetCards({ sets, classId, showOwner = false }: { sets: VocabSetSummary[
                 {s.itemCount} từ · thuộc {s.mastered}
               </span>
             </span>
+            {s.due > 0 && (
+              <span className="shrink-0 rounded-full bg-[#FFF4DE] px-2 py-0.5 text-[12px] font-bold text-[#9A5B00]">{s.due} từ cần ôn</span>
+            )}
             {s.kind === "personal" && s.shared && !showOwner && (
               <span className="shrink-0 rounded-full bg-[#E5F8EE] px-2 py-0.5 text-[12px] font-bold text-[#11663D]">Đã chia sẻ</span>
             )}

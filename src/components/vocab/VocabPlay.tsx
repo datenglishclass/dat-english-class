@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, RotateCcw, Volume2, X } from "lucide-react";
 import type { RaceGhost, VocabItem } from "@/lib/vocab/server";
-import { gameName, gapSentence, VOCAB_GAMES, type VocabBadgeDef, type VocabGameId } from "@/lib/vocab/shared";
+import { dueLabel, gameName, gapSentence, ON_TIME_XP, VOCAB_GAMES, type SrsSummary, type VocabBadgeDef, type VocabGameId } from "@/lib/vocab/shared";
 import { BadgeMedal, Confetti, MuteButton, PlaneIcon, SpeakButton, api, canSpeak, formatXu, sfx, shortName, shuffle, speak } from "./ui";
 
 /* ------------------------------------------------------------------ */
@@ -120,12 +120,41 @@ function typeQ(item: VocabItem, audio: boolean): TypeQ {
   };
 }
 
+/**
+ * Spaced-repetition order: words due for review first (lowest box first),
+ * then new words, then words not due yet (soonest first). Ties are random.
+ */
+export function srsOrder(items: VocabItem[]): VocabItem[] {
+  const now = new Date().toISOString();
+  const mixed = shuffle(items);
+  const due = mixed.filter((i) => i.due && i.due <= now).sort((a, b) => a.box - b.box);
+  const fresh = mixed.filter((i) => !i.due);
+  const later = mixed.filter((i) => i.due && i.due > now).sort((a, b) => (a.due! < b.due! ? -1 : a.due! > b.due! ? 1 : 0));
+  return [...due, ...fresh, ...later];
+}
+
+/** Take the `n` words that most need practice, then mix them up. */
+function pick(items: VocabItem[], n: number): VocabItem[] {
+  return shuffle(srsOrder(items).slice(0, n));
+}
+
+/** The same question again, options reshuffled: for a word just missed. */
+function askAgain(q: Question): Question {
+  const label = q.label.startsWith("HỎI LẠI") ? q.label : `HỎI LẠI · ${q.label}`;
+  if (q.kind === "type") return { ...q, label };
+  const options = shuffle(q.options);
+  return { ...q, label, options, answer: options.indexOf(q.options[q.answer]) };
+}
+
 function buildQuestions(game: VocabGameId, items: VocabItem[]): Question[] {
   if (items.length === 0) return [];
   const list = shuffle(items);
-  if (game === "mcq") return list.slice(0, 20).map((it, i) => choiceQ(it, items, i % 3 === 2 ? "meaning" : "term"));
-  if (game === "gap") return list.map((it) => gapQ(it, items)).filter((q): q is ChoiceQ => Boolean(q)).slice(0, 15);
-  if (game === "listen") return list.slice(0, 15).map((it) => typeQ(it, canSpeak()));
+  if (game === "mcq") return pick(items, 20).map((it, i) => choiceQ(it, items, i % 3 === 2 ? "meaning" : "term"));
+  if (game === "gap") {
+    const withGap = items.filter((it) => gapSentence(it.term, it.example));
+    return pick(withGap, 15).map((it) => gapQ(it, items)).filter((q): q is ChoiceQ => Boolean(q));
+  }
+  if (game === "listen") return pick(items, 15).map((it) => typeQ(it, canSpeak()));
   if (game === "review") {
     return list.map((it, i) => (items.length >= 2 && i % 2 === 0 ? choiceQ(it, items, "term") : typeQ(it, false)));
   }
@@ -164,6 +193,7 @@ type PlayResult = {
   newBadges: VocabBadgeDef[];
   beatAll: boolean;
   note: string;
+  srs?: SrsSummary;
 };
 
 const RACE_SECONDS = 60;
@@ -443,22 +473,40 @@ function QuizRunner({
   onFinish: () => void;
   fast?: boolean;
 }) {
+  // A word answered wrong comes back a few questions later (once), so it is
+  // retrieved again before the play ends. The race keeps its fixed stream.
+  const queueRef = useRef<Question[]>(questions);
+  const retried = useRef(new Set<string>());
+  const [, setQueueSize] = useState(questions.length);
   const [idx, setIdx] = useState(0);
   const [picked, setPicked] = useState<number | null>(null);
   const [typed, setTyped] = useState("");
   const [typedResult, setTypedResult] = useState<null | boolean>(null);
   const [shake, setShake] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
-  const q = questions[idx];
+  const q = queueRef.current[idx];
+  const total = queueRef.current.length;
   const locked = picked !== null || typedResult !== null;
+
+  const missed = useCallback(
+    (cur: Question) => {
+      if (fast || retried.current.has(cur.itemId)) return;
+      retried.current.add(cur.itemId);
+      const list = queueRef.current;
+      const at = Math.min(idx + 3, list.length);
+      queueRef.current = [...list.slice(0, at), askAgain(cur), ...list.slice(at)];
+      setQueueSize(queueRef.current.length);
+    },
+    [fast, idx]
+  );
 
   const next = useCallback(() => {
     setPicked(null);
     setTyped("");
     setTypedResult(null);
-    if (idx + 1 >= questions.length) onFinish();
+    if (idx + 1 >= queueRef.current.length) onFinish();
     else setIdx(idx + 1);
-  }, [idx, questions.length, onFinish]);
+  }, [idx, onFinish]);
 
   useEffect(() => {
     if (!q) return;
@@ -473,18 +521,24 @@ function QuizRunner({
       if (!q || q.kind !== "choice" || locked) return;
       setPicked(i);
       const ok = i === q.answer;
-      if (!ok) setShake((n) => n + 1);
+      if (!ok) {
+        setShake((n) => n + 1);
+        missed(q);
+      }
       onAnswer(q.itemId, ok);
       window.setTimeout(next, fast ? (ok ? 260 : 700) : ok ? 650 : 1400);
     },
-    [q, locked, onAnswer, next, fast]
+    [q, locked, onAnswer, next, fast, missed]
   );
 
   const submitTyped = () => {
     if (!q || q.kind !== "type" || locked || !typed.trim()) return;
     const ok = sameAnswer(typed, q.answer);
     setTypedResult(ok);
-    if (!ok) setShake((n) => n + 1);
+    if (!ok) {
+      setShake((n) => n + 1);
+      missed(q);
+    }
     onAnswer(q.itemId, ok);
     if (ok) window.setTimeout(next, 700);
   };
@@ -507,7 +561,7 @@ function QuizRunner({
     <div>
       {!fast && (
         <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-[#E3EDFB]" aria-hidden="true">
-          <div className="h-full rounded-full bg-[#226CE0] transition-[width]" style={{ width: `${(idx / questions.length) * 100}%` }} />
+          <div className="h-full rounded-full bg-[#226CE0] transition-[width]" style={{ width: `${(idx / total) * 100}%` }} />
         </div>
       )}
       <div key={`${idx}-${shake}`} className={`rounded-[24px] border border-[#DCE8F8] bg-white px-4 py-6 text-center sm:px-6 ${shake ? "vocab-shake" : ""}`}>
@@ -623,6 +677,7 @@ function QuizRunner({
                 disabled={locked}
                 onClick={() => {
                   setTypedResult(false);
+                  missed(q);
                   onAnswer(q.itemId, false);
                 }}
                 className="btn-ghost-sm min-h-[48px]"
@@ -718,7 +773,8 @@ function RaceTrack({
 /* ------------------------------------------------------------------ */
 
 function FlashGame({ items, onAnswer, onFinish }: { items: VocabItem[]; onAnswer: (id: string, ok: boolean) => void; onFinish: () => void }) {
-  const deck = useMemo(() => shuffle(items).slice(0, 40), [items]);
+  const [deck, setDeck] = useState(() => pick(items, 40));
+  const [again] = useState(() => new Set<string>());
   const [idx, setIdx] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const card = deck[idx];
@@ -727,7 +783,13 @@ function FlashGame({ items, onAnswer, onFinish }: { items: VocabItem[]; onAnswer
   const answer = (ok: boolean) => {
     onAnswer(card.id, ok);
     setFlipped(false);
-    if (idx + 1 >= deck.length) onFinish();
+    // "Chưa thuộc" → the card comes back once at the end of the deck.
+    const nextDeck = !ok && !again.has(card.id) ? [...deck, card] : deck;
+    if (nextDeck !== deck) {
+      again.add(card.id);
+      setDeck(nextDeck);
+    }
+    if (idx + 1 >= nextDeck.length) onFinish();
     else setIdx(idx + 1);
   };
 
@@ -782,7 +844,7 @@ function FlashGame({ items, onAnswer, onFinish }: { items: VocabItem[]; onAnswer
 
 function MatchGame({ items, onAnswer, onFinish }: { items: VocabItem[]; onAnswer: (id: string, ok: boolean) => void; onFinish: () => void }) {
   const rounds = useMemo(() => {
-    const list = shuffle(items).slice(0, 20);
+    const list = pick(items, 20);
     const out: VocabItem[][] = [];
     for (let i = 0; i < list.length; i += 5) out.push(list.slice(i, i + 5));
     // never leave a lone pair in the last round
@@ -880,12 +942,13 @@ function MatchGame({ items, onAnswer, onFinish }: { items: VocabItem[]; onAnswer
 function AnagramGame({ items, onAnswer, onFinish }: { items: VocabItem[]; onAnswer: (id: string, ok: boolean) => void; onFinish: () => void }) {
   const deck = useMemo(
     () =>
-      shuffle(
+      pick(
         items.filter((i) => {
           const l = i.term.replace(/[^a-zA-Z]/g, "").length;
           return l >= 2 && l <= 20;
-        })
-      ).slice(0, 12),
+        }),
+        12
+      ),
     [items]
   );
   const [idx, setIdx] = useState(0);
@@ -1075,6 +1138,8 @@ function Results({
         )}
       </div>
 
+      {result?.srs && <SrsPanel srs={result.srs} />}
+
       {result && result.newBadges.length > 0 && (
         <div className="rounded-[24px] border border-[#F5C66B] bg-[#FFF8EA] px-4 py-4 text-center">
           <p className="text-[15px] font-extrabold text-[#7A4A00]">Huy hiệu mới!</p>
@@ -1117,6 +1182,43 @@ function Results({
         <Link href={backHref} className="mx-auto inline-flex min-h-10 items-center text-[14px] font-bold text-[#1757BD]">
           Về trang Đua từ vựng
         </Link>
+      )}
+    </div>
+  );
+}
+
+function SrsPanel({ srs }: { srs: SrsSummary }) {
+  const rows: Array<{ tone: string; text: string }> = [];
+  if (srs.promoted > 0) {
+    rows.push({
+      tone: "text-[#11663D] bg-[#E5F8EE]",
+      text:
+        `${srs.promoted} từ lên hộp mới` +
+        (srs.onTime > 0 ? ` · ${srs.onTime} từ ôn đúng hẹn +${srs.onTime * ON_TIME_XP} xu` : ""),
+    });
+  }
+  if (srs.lapsed > 0) rows.push({ tone: "text-[#9B1F45] bg-[#FDECEC]", text: `${srs.lapsed} từ còn sai: về hộp 1, gặp lại ngày mai` });
+  if (srs.early > 0) {
+    rows.push({
+      tone: "text-[#4B6584] bg-[#F3F8FF]",
+      text: `${srs.early} từ chưa đến hạn ôn: luyện sớm vẫn tốt, nhưng từ chỉ lên hộp khi em ôn đúng ngày hẹn`,
+    });
+  }
+  if (rows.length === 0) return null;
+  return (
+    <div className="rounded-[24px] border border-[#DCE8F8] bg-white px-4 py-4">
+      <p className="mb-2 text-[13px] font-extrabold tracking-wider text-[#4B6584]">LỊCH ÔN CỦA EM</p>
+      <ul className="flex flex-col gap-1.5">
+        {rows.map((r) => (
+          <li key={r.text} className={`rounded-xl px-3 py-2 text-[14px] font-bold ${r.tone}`}>
+            {r.text}
+          </li>
+        ))}
+      </ul>
+      {srs.nextDue && (
+        <p className="mt-2.5 text-[14px] text-[#10243F]">
+          Lần ôn tới: <strong>{dueLabel(srs.nextDue)}</strong>
+        </p>
       )}
     </div>
   );

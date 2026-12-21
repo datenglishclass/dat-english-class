@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Pencil, Trash2 } from "lucide-react";
+import { ArrowLeft, CalendarClock, Pencil, Trash2 } from "lucide-react";
 import type { VocabItem, VocabSetSummary } from "@/lib/vocab/server";
-import { VOCAB_GAMES } from "@/lib/vocab/shared";
+import { LEITNER_DAYS, MASTERED_BOX, MAX_BOX, VOCAB_GAMES, dueLabel } from "@/lib/vocab/shared";
 import { askConfirm } from "@/components/ConfirmDialog";
 import { gameAvailability } from "./VocabPlay";
 import { playHref } from "./VocabHome";
@@ -14,10 +14,23 @@ import { GameIcon, ProgressBar, SkyHeader, SpeakButton, Toast, api } from "./ui"
 type Detail = { set: VocabSetSummary & { canEdit: boolean }; items: VocabItem[]; classId: string | null };
 
 export function boxLabel(box: number): { text: string; cls: string } {
-  if (box >= 3) return { text: "Đã thuộc", cls: "bg-[#E5F8EE] text-[#11663D]" };
+  if (box >= MASTERED_BOX) return { text: "Đã thuộc", cls: "bg-[#E5F8EE] text-[#11663D]" };
   if (box >= 1) return { text: "Đang học", cls: "bg-[#FFF4DE] text-[#7A4A00]" };
   return { text: "Mới", cls: "bg-[#EEF5FF] text-[#1757BD]" };
 }
+
+/** Five dots: how far up the Leitner boxes a word is. */
+function BoxDots({ box }: { box: number }) {
+  return (
+    <span className="flex gap-0.5" role="img" aria-label={`Hộp ${box}/${MAX_BOX}`}>
+      {Array.from({ length: MAX_BOX }, (_, i) => (
+        <span key={i} className={`h-1.5 w-2.5 rounded-full ${i < box ? (box >= MASTERED_BOX ? "bg-[#2EB872]" : "bg-[#F5A524]") : "bg-[#DCE8F8]"}`} />
+      ))}
+    </span>
+  );
+}
+
+const INTERVALS = LEITNER_DAYS.slice(1).join(" → ");
 
 export function VocabSetView({ setId, classId, meId }: { setId: string; classId: string | null; meId: string }) {
   const router = useRouter();
@@ -104,6 +117,7 @@ export function VocabSetView({ setId, classId, meId }: { setId: string; classId:
         <div className="mt-3 rounded-2xl bg-white/15 px-3 py-2.5">
           <p className="mb-1.5 text-[13px] font-bold">
             {set.itemCount} từ · đã thuộc {set.mastered}/{set.itemCount}
+            {set.due > 0 ? ` · ${set.due} từ đến hạn ôn` : ""}
           </p>
           <ProgressBar value={set.mastered} total={set.itemCount} />
         </div>
@@ -128,6 +142,19 @@ export function VocabSetView({ setId, classId, meId }: { setId: string; classId:
           <button type="button" onClick={remove} className="btn-ghost-sm text-[#9B1F45]">
             <Trash2 className="h-4 w-4" aria-hidden="true" /> Xóa
           </button>
+        </div>
+      )}
+
+      {set.due > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl border border-[#F5C66B] bg-[#FFF8EA] px-4 py-3">
+          <CalendarClock className="h-6 w-6 shrink-0 text-[#9A5B00]" aria-hidden="true" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[15px] font-extrabold text-[#7A4A00]">Hôm nay có {set.due} từ đến hạn ôn</span>
+            <span className="block text-[13px] text-[#7A4A00]">Trò nào cũng hỏi những từ này trước. Ôn đúng hẹn được thêm xu.</span>
+          </span>
+          <Link href={playHref(set.id, avail.mcq ? "flash" : "mcq", classId)} className="btn-tangerine rounded-full px-5 text-[14px] font-extrabold">
+            Ôn ngay
+          </Link>
         </div>
       )}
 
@@ -164,8 +191,13 @@ export function VocabSetView({ setId, classId, meId }: { setId: string; classId:
         <h2 id="sv-words" className="mb-2.5 px-1 text-[13px] font-extrabold tracking-wider text-[#4B6584]">
           DANH SÁCH TỪ
         </h2>
+        <p className="mb-2.5 px-1 text-[13px] text-[#4B6584]">
+          Mỗi từ có {MAX_BOX} hộp. Trả lời đúng vào ngày hẹn thì từ lên một hộp và lần ôn sau giãn ra ({INTERVALS} ngày).
+          Trả lời sai thì về hộp 1, ôn lại ngày mai. Từ ở hộp {MASTERED_BOX} trở lên là đã thuộc.
+        </p>
         <ul className="flex flex-col gap-2">
           {items.map((it) => {
+            const nowIso = new Date().toISOString();
             const b = boxLabel(it.box);
             return (
               <li key={it.id} className="flex items-start gap-3 rounded-2xl border border-[#DCE8F8] bg-white px-3 py-3">
@@ -178,7 +210,17 @@ export function VocabSetView({ setId, classId, meId }: { setId: string; classId:
                   <p className="text-[14px] font-semibold text-[#10243F]">{it.meaning}</p>
                   {it.example && <p className="mt-0.5 text-[13px] italic text-[#4B6584]">{it.example}</p>}
                 </div>
-                <span className={`shrink-0 rounded-full px-2 py-0.5 text-[12px] font-bold ${b.cls}`}>{b.text}</span>
+                <span className="flex shrink-0 flex-col items-end gap-1">
+                  <span className={`rounded-full px-2 py-0.5 text-[12px] font-bold ${b.cls}`}>{b.text}</span>
+                  {it.due && (
+                    <>
+                      <BoxDots box={it.box} />
+                      <span className={`text-[12px] ${it.due <= nowIso ? "font-extrabold text-[#9A5B00]" : "text-[#4B6584]"}`}>
+                        Ôn {dueLabel(it.due)}
+                      </span>
+                    </>
+                  )}
+                </span>
               </li>
             );
           })}
