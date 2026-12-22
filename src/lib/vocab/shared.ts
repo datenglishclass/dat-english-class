@@ -150,15 +150,47 @@ export interface SrsSummary {
   promoted: number;
   /** of those, words that were real spaced reviews (box 1+), worth bonus xu */
   onTime: number;
-  /** words answered wrong: back to box 1 (or still new) */
+  /** words answered wrong: back to box 1, review tomorrow */
   lapsed: number;
+  /** brand-new words answered only wrong: still new, still due today */
+  stillNew: number;
+  /** known words missed in the 60-second race: box unchanged */
+  slips: number;
+  /** due words only rated "Đã thuộc" on a flash card: still due */
+  selfRated: number;
   /** words answered right before their due day: box unchanged */
   early: number;
   /** earliest next review among the words of this play */
   nextDue: string | null;
 }
 
-export const EMPTY_SRS: SrsSummary = { promoted: 0, onTime: 0, lapsed: 0, early: 0, nextDue: null };
+export const EMPTY_SRS: SrsSummary = {
+  promoted: 0,
+  onTime: 0,
+  lapsed: 0,
+  stillNew: 0,
+  slips: 0,
+  selfRated: 0,
+  early: 0,
+  nextDue: null,
+};
+
+/** The separate senses of a meaning: "khổng lồ, to lớn" → ["khổng lồ", "to lớn"]. */
+function senses(meaning: string): string[] {
+  return meaning
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, " ")
+    .split(/[,;/]/)
+    .map((s) => s.replace(/[.!?]/g, "").replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+}
+
+/** Same word, or a shared sense: one could be a right answer to the other's question. */
+export function overlaps(a: { term: string; meaning: string }, b: { term: string; meaning: string }): boolean {
+  if (a.term.trim().toLowerCase() === b.term.trim().toLowerCase()) return true;
+  const of = new Set(senses(a.meaning));
+  return senses(b.meaning).some((s) => of.has(s));
+}
 
 /** Monday of the week that holds `day` (YYYY-MM-DD). */
 export function weekStart(day: string): string {

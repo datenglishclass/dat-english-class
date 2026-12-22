@@ -329,6 +329,13 @@ export function Toast({ text, onDone }: { text: string; onDone: () => void }) {
   );
 }
 
+/** An error answer from the server; a dropped connection throws a plain TypeError instead. */
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
 export async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     cache: "no-store",
@@ -336,6 +343,6 @@ export async function api<T>(url: string, init?: RequestInit): Promise<T> {
     headers: init?.body ? { "Content-Type": "application/json", ...(init.headers ?? {}) } : init?.headers,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((data as { error?: string }).error || "Có lỗi, thử lại sau nhé.");
+  if (!res.ok) throw new ApiError(res.status, (data as { error?: string }).error || "Có lỗi, thử lại sau nhé.");
   return data as T;
 }

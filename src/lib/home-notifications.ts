@@ -1,5 +1,6 @@
 import { queryAll, queryOne } from "./db";
 import type { SessionUser } from "./types";
+import { vnDay } from "./vocab/shared";
 
 export type NotificationTone = "coral" | "amber" | "blue" | "green";
 export type NotificationIcon =
@@ -38,8 +39,7 @@ function formatShortDate(iso: string | null): string {
   if (!iso) return "";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  const day = String(d.getDate()).padStart(2, "0");
-  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const [, month, day] = vnDay(d).split("-");
   return `${day}/${month}`;
 }
 

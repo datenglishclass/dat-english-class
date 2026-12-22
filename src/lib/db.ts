@@ -604,3 +604,34 @@ export async function execute(
   const res = db.prepare(sql).run(...params);
   return { changes: Number(res?.changes ?? 0) };
 }
+
+export type Statement = { sql: string; params: unknown[] };
+
+/** Run several writes as one: either all of them are saved or none is. */
+export async function transaction(statements: Statement[]): Promise<void> {
+  await ensureDbReady();
+  if (isPostgresMode()) {
+    const client = await getPgPool().connect();
+    try {
+      await client.query("BEGIN");
+      for (const s of statements) await client.query(toPostgresParams(s.sql), s.params);
+      await client.query("COMMIT");
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+    return;
+  }
+  const db = await getSqliteDb();
+  // No await between BEGIN and COMMIT: the one SQLite connection is shared.
+  db.exec("BEGIN;");
+  try {
+    for (const s of statements) db.prepare(s.sql).run(...s.params);
+    db.exec("COMMIT;");
+  } catch (err) {
+    db.exec("ROLLBACK;");
+    throw err;
+  }
+}

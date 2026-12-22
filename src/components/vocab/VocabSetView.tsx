@@ -193,7 +193,7 @@ export function VocabSetView({ setId, classId, meId }: { setId: string; classId:
         </h2>
         <p className="mb-2.5 px-1 text-[13px] text-[#4B6584]">
           Mỗi từ có {MAX_BOX} hộp. Trả lời đúng vào ngày hẹn thì từ lên một hộp và lần ôn sau giãn ra ({INTERVALS} ngày).
-          Trả lời sai thì về hộp 1, ôn lại ngày mai. Từ ở hộp {MASTERED_BOX} trở lên là đã thuộc.
+          Trả lời sai thì về hộp 1, ôn lại ngày mai (riêng Đua 60 giây thì không bị tụt). Lật thẻ giúp em làm quen từ mới, còn muốn lên hộp tiếp thì chơi trò có câu hỏi. Từ ở hộp {MASTERED_BOX} trở lên là đã thuộc.
         </p>
         <ul className="flex flex-col gap-2">
           {items.map((it) => {

@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { execute, queryAll, queryOne } from "../db";
+import { execute, queryAll, queryOne, transaction, type Statement } from "../db";
 import type { SessionUser } from "../types";
 import {
   EMPTY_SRS,
@@ -166,6 +166,9 @@ function canEdit(user: SessionUser, set: SetRow): boolean {
   return set.kind === "personal" && set.owner_id === user.id;
 }
 
+/** A play slow enough to be real; the others earn nothing and set no record. */
+const REAL_PLAY = "(duration_ms >= total * 350 AND (game <> 'race' OR duration_ms <= 70000))";
+
 /** Ids of every set this student may play (own, their classes', shared in their classes). */
 async function readableSetIds(studentId: string): Promise<Set<string>> {
   const rows = await queryAll<{ id: string }>(
@@ -237,7 +240,7 @@ export async function getSetDetail(user: SessionUser, setId: string, classIdWant
     const rows = await queryAll<{ student_id: string; name: string; avatar_color: string; best: number }>(
       `SELECT p.student_id, u.name, u.avatar_color, MAX(p.correct) AS best
        FROM vocab_plays p JOIN users u ON u.id = p.student_id
-       WHERE p.set_id = ? AND p.game = 'race' AND p.class_id = ?
+       WHERE p.set_id = ? AND p.game = 'race' AND p.class_id = ? AND ${REAL_PLAY}
          AND p.student_id NOT IN (SELECT student_id FROM vocab_hidden)
        GROUP BY p.student_id, u.name, u.avatar_color
        ORDER BY best DESC LIMIT 6`,
@@ -274,35 +277,32 @@ export async function getSetDetail(user: SessionUser, setId: string, classIdWant
   };
 }
 
-async function writeItems(setId: string, items: Array<VocabDraftItem & { id?: string }>): Promise<void> {
-  const existing = await queryAll<{ id: string }>("SELECT id FROM vocab_items WHERE set_id = ?", [setId]);
-  const have = new Set(existing.map((r) => r.id));
+/** The writes that make a set hold exactly `items`; words in `have` keep their id, so their progress stays. */
+function itemWrites(setId: string, items: Array<VocabDraftItem & { id?: string }>, have: Set<string>): Statement[] {
   const keep = new Set<string>();
-  let order = 0;
-  for (const it of items) {
-    order += 1;
-    if (it.id && have.has(it.id)) {
-      keep.add(it.id);
-      await execute(
-        "UPDATE vocab_items SET order_index = ?, term = ?, meaning = ?, ipa = ?, pos = ?, example = ? WHERE id = ?",
-        [order, it.term, it.meaning, it.ipa, it.pos, it.example, it.id]
-      );
-    } else {
-      await execute(
-        `INSERT INTO vocab_items (id, set_id, order_index, term, meaning, ipa, pos, example)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [newId("vi"), setId, order, it.term, it.meaning, it.ipa, it.pos, it.example]
-      );
-    }
-  }
-  for (const id of have) {
-    if (!keep.has(id)) await execute("DELETE FROM vocab_items WHERE id = ?", [id]);
-  }
-  await execute("UPDATE vocab_sets SET item_count = ?, updated_at = ? WHERE id = ?", [
-    items.length,
-    new Date().toISOString(),
-    setId,
-  ]);
+  const rows = items.map((it, i) => {
+    // A word sent twice with one id: the second copy becomes a new word.
+    const id = it.id && have.has(it.id) && !keep.has(it.id) ? it.id : newId("vi");
+    keep.add(id);
+    return [id, setId, i + 1, it.term, it.meaning, it.ipa, it.pos, it.example];
+  });
+  return [
+    {
+      sql: `DELETE FROM vocab_items WHERE set_id = ? AND id NOT IN (${marks(keep.size)})`,
+      params: [setId, ...keep],
+    },
+    {
+      sql: `INSERT INTO vocab_items (id, set_id, order_index, term, meaning, ipa, pos, example)
+            VALUES ${rows.map(() => "(?, ?, ?, ?, ?, ?, ?, ?)").join(", ")}
+            ON CONFLICT (id) DO UPDATE SET order_index = excluded.order_index, term = excluded.term,
+              meaning = excluded.meaning, ipa = excluded.ipa, pos = excluded.pos, example = excluded.example`,
+      params: rows.flat(),
+    },
+    {
+      sql: "UPDATE vocab_sets SET item_count = ?, updated_at = ? WHERE id = ?",
+      params: [items.length, new Date().toISOString(), setId],
+    },
+  ];
 }
 
 function readItems(raw: unknown): Array<VocabDraftItem & { id?: string }> {
@@ -338,12 +338,14 @@ export async function createSets(user: SessionUser, body: Record<string, unknown
       const ok = await queryOne("SELECT id FROM classes WHERE id = ?", [classId]);
       if (!ok) continue;
       const id = newId("vs");
-      await execute(
-        `INSERT INTO vocab_sets (id, owner_id, class_id, kind, title, note, shared, item_count, created_at, updated_at)
+      await transaction([
+        {
+          sql: `INSERT INTO vocab_sets (id, owner_id, class_id, kind, title, note, shared, item_count, created_at, updated_at)
          VALUES (?, ?, ?, 'class', ?, ?, 0, 0, ?, ?)`,
-        [id, user.id, classId, title, note, now, now]
-      );
-      await writeItems(id, items.map((i) => ({ ...i, id: undefined })));
+          params: [id, user.id, classId, title, note, now, now],
+        },
+        ...itemWrites(id, items, new Set()),
+      ]);
       created.push(id);
     }
     if (created.length === 0) throw new VocabError(400, "Không tìm thấy lớp đã chọn.");
@@ -360,12 +362,14 @@ export async function createSets(user: SessionUser, body: Record<string, unknown
   const classId = await resolveClass(user, typeof body.classId === "string" ? body.classId : null);
   const shared = body.shared === true && classId ? 1 : 0;
   const id = newId("vs");
-  await execute(
-    `INSERT INTO vocab_sets (id, owner_id, class_id, kind, title, note, shared, item_count, created_at, updated_at)
+  await transaction([
+    {
+      sql: `INSERT INTO vocab_sets (id, owner_id, class_id, kind, title, note, shared, item_count, created_at, updated_at)
      VALUES (?, ?, ?, 'personal', ?, ?, ?, 0, ?, ?)`,
-    [id, user.id, classId, title, note, shared, now, now]
-  );
-  await writeItems(id, items.map((i) => ({ ...i, id: undefined })));
+      params: [id, user.id, classId, title, note, shared, now, now],
+    },
+    ...itemWrites(id, items, new Set()),
+  ]);
   const newBadges = await awardSetBadges(user.id, items.length, shared === 1);
   return { ids: [id], newBadges };
 }
@@ -388,7 +392,8 @@ export async function updateSet(user: SessionUser, setId: string, body: Record<s
   if (body.items !== undefined) {
     const items = readItems(body.items);
     if (items.length === 0) throw new VocabError(400, "Bộ từ cần ít nhất 1 từ có cả nghĩa.");
-    await writeItems(setId, items);
+    const existing = await queryAll<{ id: string }>("SELECT id FROM vocab_items WHERE set_id = ?", [setId]);
+    await transaction(itemWrites(setId, items, new Set(existing.map((r) => r.id))));
   }
   if (set.kind === "personal" && user.id === set.owner_id) {
     const fresh = await loadSet(setId);
@@ -447,7 +452,7 @@ export async function badgesOf(studentId: string): Promise<Array<{ id: string; e
 
 async function playDays(studentId: string): Promise<string[]> {
   const rows = await queryAll<{ day: string }>(
-    "SELECT DISTINCT day FROM vocab_plays WHERE student_id = ? ORDER BY day DESC LIMIT 400",
+    `SELECT DISTINCT day FROM vocab_plays WHERE student_id = ? AND ${REAL_PLAY} ORDER BY day DESC LIMIT 400`,
     [studentId]
   );
   return rows.map((r) => r.day);
@@ -479,17 +484,44 @@ function int(v: unknown, min: number, max: number): number {
   return Math.max(min, Math.min(max, n));
 }
 
+/** Row id of a play: the same play sent again by the same student gets the same id. */
+function playRowId(studentId: string, playId: unknown): string {
+  if (typeof playId !== "string" || !/^[\w-]{8,64}$/.test(playId)) return newId("vp");
+  return `vp-${crypto.createHash("sha256").update(`${studentId}:${playId}`).digest("hex").slice(0, 24)}`;
+}
+
+type PlayRow = {
+  game: string;
+  correct: number;
+  total: number;
+  max_combo: number;
+  duration_ms: number;
+  xp: number;
+  created_at: string;
+};
+
+const isTooFast = (game: string, total: number, durationMs: number) =>
+  durationMs < total * 350 || (game === "race" && durationMs > 70_000);
+
+/**
+ * Save one play. The browser sends a play again when the network drops, so a
+ * play already saved is answered from its row and never counted twice.
+ */
 export async function recordPlay(user: SessionUser, body: Record<string, unknown>) {
   if (user.role !== "student") throw new VocabError(403, "Chỉ học sinh mới ghi điểm.");
+  const rowId = playRowId(user.id, body.playId);
+  const findSaved = () =>
+    queryOne<PlayRow>(
+      "SELECT game, correct, total, max_combo, duration_ms, xp, created_at FROM vocab_plays WHERE id = ?",
+      [rowId]
+    );
+  const saved = await findSaved();
+  if (saved) return playReply(user.id, saved, { srs: EMPTY_SRS, note: "", beatAll: false });
+
   const game = String(body.game ?? "");
   if (!GAME_IDS.has(game)) throw new VocabError(400, "Trò chơi không hợp lệ.");
-
   const setId = typeof body.setId === "string" && body.setId ? body.setId : null;
-  const readable = await readableSetIds(user.id);
-  if (setId && !readable.has(setId)) throw new VocabError(404, "Không tìm thấy bộ từ này.");
   if (!setId && game !== "review") throw new VocabError(400, "Thiếu bộ từ.");
-
-  const classId = await resolveClass(user, typeof body.classId === "string" ? body.classId : null);
   const total = int(body.total, 0, game === "race" ? 150 : 300);
   const correct = int(body.correct, 0, total);
   const maxCombo = int(body.maxCombo, 0, correct);
@@ -498,11 +530,29 @@ export async function recordPlay(user: SessionUser, body: Record<string, unknown
 
   const now = new Date();
   const day = vnDay(now);
+  const [readable, classId, repeats, today] = await Promise.all([
+    readableSetIds(user.id),
+    resolveClass(user, typeof body.classId === "string" ? body.classId : null),
+    queryOne<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM vocab_plays WHERE student_id = ? AND game = ? AND day = ? AND ${
+        setId ? "set_id = ?" : "set_id IS NULL"
+      }`,
+      setId ? [user.id, game, day, setId] : [user.id, game, day]
+    ),
+    queryOne<{ xp: number | null }>("SELECT SUM(xp) AS xp FROM vocab_plays WHERE student_id = ? AND day = ?", [
+      user.id,
+      day,
+    ]),
+  ]);
+  if (setId && !readable.has(setId)) throw new VocabError(404, "Không tìm thấy bộ từ này.");
 
-  const tooFast = durationMs < total * 350 || (game === "race" && durationMs > 70_000);
+  const tooFast = isTooFast(game, total, durationMs);
 
   // Spaced repetition first: a play too fast to be real moves no word.
-  const srs = tooFast ? EMPTY_SRS : await updateProgress(user.id, readable, body.results);
+  const progress = tooFast
+    ? { srs: EMPTY_SRS, writes: [] as Statement[] }
+    : await progressWrites(user.id, readable, body.results, game, now);
+  const { srs } = progress;
 
   // XP: recomputed here. Too fast to be real → 0; repeats of the same game on
   // the same set the same day earn less; a daily cap keeps the race fair.
@@ -510,68 +560,99 @@ export async function recordPlay(user: SessionUser, body: Record<string, unknown
   // more than cramming (a word is only due once per interval).
   let xp = baseXp(game, correct, total, maxCombo) + Math.min(srs.onTime, 40) * ON_TIME_XP;
   if (tooFast) xp = 0;
-  const repeats = await queryOne<{ n: number }>(
-    `SELECT COUNT(*) AS n FROM vocab_plays WHERE student_id = ? AND game = ? AND day = ? AND ${
-      setId ? "set_id = ?" : "set_id IS NULL"
-    }`,
-    setId ? [user.id, game, day, setId] : [user.id, game, day]
-  );
   const n = Number(repeats?.n ?? 0);
   if (n >= 6) xp = Math.round(xp * 0.2);
   else if (n >= 3) xp = Math.round(xp * 0.5);
-  const today = await queryOne<{ xp: number | null; plays: number }>(
-    "SELECT SUM(xp) AS xp, COUNT(*) AS plays FROM vocab_plays WHERE student_id = ? AND day = ?",
-    [user.id, day]
-  );
   const xpToday = Number(today?.xp ?? 0);
   xp = Math.max(0, Math.min(xp, DAILY_XP_CAP - xpToday));
-  const repeatNote = tooFast ? "too_fast" : xpToday + xp >= DAILY_XP_CAP ? "daily_cap" : n >= 3 ? "repeat" : "";
+  const note = tooFast ? "too_fast" : xpToday + xp >= DAILY_XP_CAP ? "daily_cap" : n >= 3 ? "repeat" : "";
 
   // Race: did I beat everyone on the track (classmates' best before this run)?
   let beatAll = false;
-  if (game === "race" && setId && classId) {
+  if (game === "race" && setId && classId && !tooFast) {
     const best = await queryOne<{ best: number | null; n: number }>(
       `SELECT MAX(correct) AS best, COUNT(DISTINCT student_id) AS n FROM vocab_plays
-       WHERE set_id = ? AND game = 'race' AND class_id = ? AND student_id <> ?`,
+       WHERE set_id = ? AND game = 'race' AND class_id = ? AND student_id <> ? AND ${REAL_PLAY}`,
       [setId, classId, user.id]
     );
     beatAll = Number(best?.n ?? 0) >= 1 && correct > Number(best?.best ?? 0);
   }
 
-  await execute(
-    `INSERT INTO vocab_plays (id, student_id, class_id, set_id, game, correct, total, max_combo, duration_ms, xp, day, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [newId("vp"), user.id, classId, setId, game, correct, total, maxCombo, durationMs, xp, day, now.toISOString()]
-  );
+  try {
+    await transaction([
+      {
+        sql: `INSERT INTO vocab_plays (id, student_id, class_id, set_id, game, correct, total, max_combo, duration_ms, xp, day, created_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        params: [rowId, user.id, classId, setId, game, correct, total, maxCombo, durationMs, xp, day, now.toISOString()],
+      },
+      ...progress.writes,
+    ]);
+  } catch (err) {
+    // The same play arrived twice at once and the other copy was saved first.
+    const other = await findSaved();
+    if (!other) throw err;
+    return playReply(user.id, other, { srs: EMPTY_SRS, note: "", beatAll: false });
+  }
+  const row: PlayRow = {
+    game,
+    correct,
+    total,
+    max_combo: maxCombo,
+    duration_ms: durationMs,
+    xp,
+    created_at: now.toISOString(),
+  };
+  return playReply(user.id, row, { srs, note, beatAll });
+}
 
-  // Badges
-  const days = await playDays(user.id);
+/** Totals after a saved play, plus any badge it earned. */
+async function playReply(
+  studentId: string,
+  play: PlayRow,
+  extra: { srs: SrsSummary; note: string; beatAll: boolean }
+) {
+  const at = new Date(play.created_at);
+  const day = vnDay(at);
+  const total = Number(play.total);
+  const correct = Number(play.correct);
+  const maxCombo = Number(play.max_combo);
+  const { game } = play;
+  const [days, mastered, xpAll, games, today] = await Promise.all([
+    playDays(studentId),
+    masteredTotal(studentId),
+    totalXp(studentId),
+    queryAll<{ game: string }>(
+      `SELECT DISTINCT game FROM vocab_plays WHERE student_id = ? AND game <> 'review' AND ${REAL_PLAY}`,
+      [studentId]
+    ),
+    queryOne<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM vocab_plays WHERE student_id = ? AND day = ? AND ${REAL_PLAY}`,
+      [studentId, day]
+    ),
+  ]);
   const streak = currentStreak(days, day);
-  const mastered = await masteredTotal(user.id);
-  const xpAll = await totalXp(user.id);
-  const games = await queryAll<{ game: string }>(
-    "SELECT DISTINCT game FROM vocab_plays WHERE student_id = ? AND game <> 'review'",
-    [user.id]
-  );
-  const hour = vnHour(now);
-  const ids = ["first_flight"];
-  if (maxCombo >= 10) ids.push("combo10");
-  if (maxCombo >= 25) ids.push("combo25");
-  if (game !== "flash" && total >= 10 && correct === total && !tooFast) ids.push("perfect");
-  for (const d of [3, 7, 14, 30]) if (streak >= d) ids.push(`streak${d}`);
-  for (const m of [25, 100, 300]) if (mastered >= m) ids.push(`master${m}`);
-  if (hour >= 21) ids.push("night_owl");
-  if (hour >= 4 && hour < 7) ids.push("early_bird");
-  if (games.length >= 7) ids.push("all_games");
-  if (beatAll && !tooFast) ids.push("race_win");
-  if (game === "race" && correct >= 25 && !tooFast) ids.push("speed");
-  if (xpAll >= 1000) ids.push("xp1000");
-  if (xpAll >= 5000) ids.push("xp5000");
-  if (Number(today?.plays ?? 0) + 1 >= 10) ids.push("marathon");
-  if (game === "review" && total >= 10) ids.push("reviewer");
-  const newBadges = await grant(user.id, ids);
 
-  return { xp, xpTotal: xpAll, streak, mastered, newBadges, beatAll, note: repeatNote, srs };
+  let newBadges: VocabBadgeDef[] = [];
+  if (!isTooFast(game, total, Number(play.duration_ms))) {
+    const hour = vnHour(at);
+    const ids = ["first_flight"];
+    if (maxCombo >= 10) ids.push("combo10");
+    if (maxCombo >= 25) ids.push("combo25");
+    if (game !== "flash" && total >= 10 && correct === total) ids.push("perfect");
+    for (const d of [3, 7, 14, 30]) if (streak >= d) ids.push(`streak${d}`);
+    for (const m of [25, 100, 300]) if (mastered >= m) ids.push(`master${m}`);
+    if (hour >= 21) ids.push("night_owl");
+    if (hour >= 4 && hour < 7) ids.push("early_bird");
+    if (games.length >= 7) ids.push("all_games");
+    if (extra.beatAll) ids.push("race_win");
+    if (game === "race" && correct >= 25) ids.push("speed");
+    if (xpAll >= 1000) ids.push("xp1000");
+    if (xpAll >= 5000) ids.push("xp5000");
+    if (Number(today?.n ?? 0) >= 10) ids.push("marathon");
+    if (game === "review" && total >= 10) ids.push("reviewer");
+    newBadges = await grant(studentId, ids);
+  }
+  return { xp: Number(play.xp), xpTotal: xpAll, streak, mastered, newBadges, ...extra };
 }
 
 /**
@@ -580,14 +661,24 @@ export async function recordPlay(user: SessionUser, body: Record<string, unknown
  *
  * - Any wrong answer: the word is forgotten → box 1, review tomorrow
  *   (a brand-new word answered only wrong stays new and due today).
+ *   In the 60-second race a miss is often haste, so a known word stays put.
  * - All right and the word is due (or new): up one box, next review after
  *   LEITNER_DAYS of the new box, counted from midnight Vietnam time.
+ *   A flash card is rated by the student, not tested: it can start a new word
+ *   but a known word stays due until a real question is answered.
  * - All right but not due yet: early practice. Box and review day stay as
  *   they are, so playing the same set five times today is not five reviews.
  */
-async function updateProgress(studentId: string, readable: Set<string>, raw: unknown): Promise<SrsSummary> {
-  const summary: SrsSummary = { ...EMPTY_SRS };
-  if (!Array.isArray(raw) || raw.length === 0) return summary;
+async function progressWrites(
+  studentId: string,
+  readable: Set<string>,
+  raw: unknown,
+  game: string,
+  now: Date
+): Promise<{ srs: SrsSummary; writes: Statement[] }> {
+  const srs: SrsSummary = { ...EMPTY_SRS };
+  const none = { srs, writes: [] as Statement[] };
+  if (!Array.isArray(raw) || raw.length === 0) return none;
   const tally = new Map<string, { ok: number; bad: number }>();
   for (const r of raw.slice(0, 400)) {
     const rec = (r ?? {}) as Record<string, unknown>;
@@ -598,53 +689,61 @@ async function updateProgress(studentId: string, readable: Set<string>, raw: unk
     tally.set(rec.itemId, t);
   }
   const ids = [...tally.keys()].slice(0, 200);
-  if (ids.length === 0) return summary;
-  const items = await queryAll<{ id: string; set_id: string }>(
-    `SELECT id, set_id FROM vocab_items WHERE id IN (${marks(ids.length)})`,
-    ids
+  if (ids.length === 0) return none;
+  const items = await queryAll<{ id: string; set_id: string; box: number | null; due_at: string | null }>(
+    `SELECT i.id, i.set_id, p.box, p.due_at FROM vocab_items i
+     LEFT JOIN vocab_progress p ON p.item_id = i.id AND p.student_id = ?
+     WHERE i.id IN (${marks(ids.length)})`,
+    [studentId, ...ids]
   );
-  const valid = items.filter((i) => readable.has(i.set_id)).map((i) => i.id);
-  if (valid.length === 0) return summary;
-  const prev = await queryAll<{ item_id: string; box: number; due_at: string }>(
-    `SELECT item_id, box, due_at FROM vocab_progress WHERE student_id = ? AND item_id IN (${marks(valid.length)})`,
-    [studentId, ...valid]
-  );
-  const before = new Map(prev.map((p) => [p.item_id, { box: Number(p.box), due: p.due_at }]));
-  const now = new Date();
   const nowIso = now.toISOString();
-  for (const id of valid) {
-    const t = tally.get(id)!;
-    const old = before.get(id);
-    const oldBox = old?.box ?? 0;
-    const isDue = !old || old.due <= nowIso;
+  const rows: unknown[][] = [];
+  for (const item of items) {
+    if (!readable.has(item.set_id)) continue;
+    const t = tally.get(item.id)!;
+    const oldBox = Number(item.box ?? 0);
+    const known = oldBox >= 1;
     let box = oldBox;
-    let due = old?.due ?? nowIso;
+    let due = item.due_at ?? nowIso;
     if (t.bad > 0) {
-      summary.lapsed += 1;
-      box = oldBox >= 1 || t.ok > 0 ? 1 : 0;
-      due = vnDayStartIso(LEITNER_DAYS[box], now);
-    } else if (isDue) {
-      summary.promoted += 1;
-      if (oldBox >= 1) summary.onTime += 1;
+      if (known && game === "race") {
+        srs.slips += 1;
+      } else {
+        box = known || t.ok > 0 ? 1 : 0;
+        due = vnDayStartIso(LEITNER_DAYS[box], now);
+        if (box === 1) srs.lapsed += 1;
+        else srs.stillNew += 1;
+      }
+    } else if (due > nowIso) {
+      srs.early += 1;
+    } else if (known && game === "flash") {
+      srs.selfRated += 1;
+    } else {
+      srs.promoted += 1;
+      if (known) srs.onTime += 1;
       box = Math.min(oldBox + 1, MAX_BOX);
       due = vnDayStartIso(LEITNER_DAYS[box], now);
-    } else {
-      summary.early += 1;
     }
-    if (due > nowIso && (!summary.nextDue || due < summary.nextDue)) summary.nextDue = due;
-    await execute(
-      `INSERT INTO vocab_progress (student_id, item_id, box, right_count, wrong_count, last_seen_at, due_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (student_id, item_id) DO UPDATE SET
-         box = excluded.box,
-         right_count = vocab_progress.right_count + excluded.right_count,
-         wrong_count = vocab_progress.wrong_count + excluded.wrong_count,
-         last_seen_at = excluded.last_seen_at,
-         due_at = excluded.due_at`,
-      [studentId, id, box, t.ok, t.bad, nowIso, due]
-    );
+    if (due > nowIso && (!srs.nextDue || due < srs.nextDue)) srs.nextDue = due;
+    rows.push([studentId, item.id, box, t.ok, t.bad, nowIso, due]);
   }
-  return summary;
+  if (rows.length === 0) return none;
+  return {
+    srs,
+    writes: [
+      {
+        sql: `INSERT INTO vocab_progress (student_id, item_id, box, right_count, wrong_count, last_seen_at, due_at)
+              VALUES ${rows.map(() => "(?, ?, ?, ?, ?, ?, ?)").join(", ")}
+              ON CONFLICT (student_id, item_id) DO UPDATE SET
+                box = excluded.box,
+                right_count = vocab_progress.right_count + excluded.right_count,
+                wrong_count = vocab_progress.wrong_count + excluded.wrong_count,
+                last_seen_at = excluded.last_seen_at,
+                due_at = excluded.due_at`,
+        params: rows.flat(),
+      },
+    ],
+  };
 }
 
 /**
@@ -670,11 +769,14 @@ export async function resetLaunchDayCramming(): Promise<number> {
 /* Review: words due again (spaced repetition) across readable sets    */
 /* ------------------------------------------------------------------ */
 
+/** Words due now, plus other words of the same sets to build the wrong choices from. */
 export async function reviewItems(studentId: string, limit = 20) {
+  const none = { items: [] as VocabItem[], pool: [] as Array<{ id: string; term: string; meaning: string }> };
   const readable = [...(await readableSetIds(studentId))];
-  if (readable.length === 0) return [];
+  if (readable.length === 0) return none;
   const rows = await queryAll<{
     id: string;
+    set_id: string;
     term: string;
     meaning: string;
     ipa: string;
@@ -683,13 +785,23 @@ export async function reviewItems(studentId: string, limit = 20) {
     box: number;
     due_at: string;
   }>(
-    `SELECT i.id, i.term, i.meaning, i.ipa, i.pos, i.example, p.box, p.due_at
+    `SELECT i.id, i.set_id, i.term, i.meaning, i.ipa, i.pos, i.example, p.box, p.due_at
      FROM vocab_progress p JOIN vocab_items i ON i.id = p.item_id
      WHERE p.student_id = ? AND p.due_at <= ? AND i.set_id IN (${marks(readable.length)})
      ORDER BY p.box ASC, p.due_at ASC LIMIT ?`,
     [studentId, new Date().toISOString(), ...readable, limit]
   );
-  return rows.map<VocabItem>(({ due_at, ...r }) => ({ ...r, box: Number(r.box), due: due_at }));
+  if (rows.length === 0) return none;
+  const sets = [...new Set(rows.map((r) => r.set_id))];
+  const ids = rows.map((r) => r.id);
+  const pool = await queryAll<{ id: string; term: string; meaning: string }>(
+    `SELECT id, term, meaning FROM vocab_items
+     WHERE set_id IN (${marks(sets.length)}) AND id NOT IN (${marks(ids.length)})
+     ORDER BY order_index LIMIT 60`,
+    [...sets, ...ids]
+  );
+  const items = rows.map<VocabItem>(({ due_at, set_id: _set, ...r }) => ({ ...r, box: Number(r.box), due: due_at }));
+  return { items, pool };
 }
 
 async function dueCount(studentId: string): Promise<number> {
@@ -794,63 +906,52 @@ export async function leaderboard(user: SessionUser, classWanted: string | null,
 
 export async function studentHome(user: SessionUser, classWanted: string | null) {
   const classes = await studentClasses(user.id);
-  const classId = await resolveClass(user, classWanted);
+  const classId = classes.find((c) => c.id === classWanted)?.id ?? classes[0]?.id ?? null;
   if (classId) await awardLastWeek(classId);
 
-  const classSets = classId
-    ? await queryAll<SetRow>(
-        `SELECT s.*, u.name AS owner_name FROM vocab_sets s JOIN users u ON u.id = s.owner_id
-         WHERE s.class_id = ? AND s.kind = 'class' ORDER BY s.created_at DESC`,
-        [classId]
-      )
-    : [];
-  const sharedSets = classId
-    ? await queryAll<SetRow>(
-        `SELECT s.*, u.name AS owner_name FROM vocab_sets s JOIN users u ON u.id = s.owner_id
-         WHERE s.class_id = ? AND s.kind = 'personal' AND s.shared = 1 AND s.owner_id <> ?
-         ORDER BY s.updated_at DESC`,
-        [classId, user.id]
-      )
-    : [];
-  const mySets = await queryAll<SetRow>(
-    `SELECT s.*, u.name AS owner_name FROM vocab_sets s JOIN users u ON u.id = s.owner_id
-     WHERE s.owner_id = ? AND s.kind = 'personal' ORDER BY s.updated_at DESC`,
-    [user.id]
+  const setsWhere = (where: string, order: string, params: unknown[]) =>
+    queryAll<SetRow>(
+      `SELECT s.*, u.name AS owner_name FROM vocab_sets s JOIN users u ON u.id = s.owner_id
+       WHERE ${where} ORDER BY ${order} DESC`,
+      params
+    );
+  const [classSets, sharedSets, mySets, days, xpAll, mastered, due, badges, week] = await Promise.all([
+    classId ? setsWhere("s.class_id = ? AND s.kind = 'class'", "s.created_at", [classId]) : [],
+    classId
+      ? setsWhere("s.class_id = ? AND s.kind = 'personal' AND s.shared = 1 AND s.owner_id <> ?", "s.updated_at", [
+          classId,
+          user.id,
+        ])
+      : [],
+    setsWhere("s.owner_id = ? AND s.kind = 'personal'", "s.updated_at", [user.id]),
+    playDays(user.id),
+    totalXp(user.id),
+    masteredTotal(user.id),
+    dueCount(user.id),
+    badgesOf(user.id),
+    classId ? leaderRows(classId, weekStart(vnDay()), "9999-12-31", user.id) : [],
+  ]);
+  const progress = await progressBySet(
+    user.id,
+    [...classSets, ...sharedSets, ...mySets].map((s) => s.id)
   );
-  const all = [...classSets, ...sharedSets, ...mySets];
-  const progress = await progressBySet(user.id, all.map((s) => s.id));
   const sum = (r: SetRow) => toSummary(r, progress.get(r.id)?.mastered ?? 0, progress.get(r.id)?.due ?? 0);
-
-  const days = await playDays(user.id);
-  const xpAll = await totalXp(user.id);
-  let rankWeek: number | null = null;
-  let xpWeek = 0;
-  let classSize = 0;
-  if (classId) {
-    const rows = await leaderRows(classId, weekStart(vnDay()), "9999-12-31", user.id);
-    const me = rows.find((r) => r.isMe);
-    classSize = rows.length;
-    if (me) {
-      xpWeek = me.xp;
-      rankWeek = me.xp > 0 ? me.rank : null;
-    }
-  }
-  const badges = await badgesOf(user.id);
+  const me = week.find((r) => r.isMe);
 
   return {
     classes,
     classId,
     stats: {
       xpTotal: xpAll,
-      xpWeek,
-      rankWeek,
-      classSize,
+      xpWeek: me?.xp ?? 0,
+      rankWeek: me && me.xp > 0 ? me.rank : null,
+      classSize: week.length,
       streak: currentStreak(days),
       playedToday: days[0] === vnDay(),
-      mastered: await masteredTotal(user.id),
+      mastered,
       badges: badges.length,
       badgesTotal: VOCAB_BADGES.length,
-      due: await dueCount(user.id),
+      due,
     },
     classSets: classSets.map(sum),
     sharedSets: sharedSets.map(sum),

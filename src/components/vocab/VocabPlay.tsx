@@ -4,8 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, RotateCcw, Volume2, X } from "lucide-react";
 import type { RaceGhost, VocabItem } from "@/lib/vocab/server";
-import { dueLabel, gameName, gapSentence, ON_TIME_XP, VOCAB_GAMES, type SrsSummary, type VocabBadgeDef, type VocabGameId } from "@/lib/vocab/shared";
-import { BadgeMedal, Confetti, MuteButton, PlaneIcon, SpeakButton, api, canSpeak, formatXu, sfx, shortName, shuffle, speak } from "./ui";
+import { dueLabel, gameName, gapSentence, ON_TIME_XP, overlaps, VOCAB_GAMES, type SrsSummary, type VocabBadgeDef, type VocabGameId } from "@/lib/vocab/shared";
+import { ApiError, BadgeMedal, Confetti, MuteButton, PlaneIcon, SpeakButton, api, canSpeak, formatXu, sfx, shortName, shuffle, speak } from "./ui";
 
 /* ------------------------------------------------------------------ */
 /* Which games a set can play                                          */
@@ -53,9 +53,13 @@ type TypeQ = {
   prompt: string;
   sub?: string;
   answer: string;
+  /** other words of the set with the same meaning: also right when only the meaning is shown */
+  alsoRight?: string[];
   speakText?: string;
   audioFirst?: boolean;
 };
+/** Enough of a word to serve as a wrong choice. */
+type Word = { id: string; term: string; meaning: string };
 type Question = ChoiceQ | TypeQ;
 
 function distinctOthers(pool: string[], correct: string, n: number): string[] {
@@ -71,10 +75,17 @@ function distinctOthers(pool: string[], correct: string, n: number): string[] {
   return out;
 }
 
-function choiceQ(item: VocabItem, items: VocabItem[], dir: "term" | "meaning"): ChoiceQ {
+/** Words that make fair wrong choices: none of them could also be right. */
+function rivals(item: VocabItem, words: Word[]): Word[] {
+  const others = words.filter((w) => w.id !== item.id);
+  const fair = others.filter((w) => !overlaps(w, item));
+  return fair.length > 0 ? fair : others;
+}
+
+function choiceQ(item: VocabItem, words: Word[], dir: "term" | "meaning"): ChoiceQ {
   const toMeaning = dir === "term";
   const correct = toMeaning ? item.meaning : item.term;
-  const pool = items.filter((i) => i.id !== item.id).map((i) => (toMeaning ? i.meaning : i.term));
+  const pool = rivals(item, words).map((w) => (toMeaning ? w.meaning : w.term));
   const options = shuffle([correct, ...distinctOthers(pool, correct, 3)]);
   return {
     kind: "choice",
@@ -90,10 +101,10 @@ function choiceQ(item: VocabItem, items: VocabItem[], dir: "term" | "meaning"): 
   };
 }
 
-function gapQ(item: VocabItem, items: VocabItem[]): ChoiceQ | null {
+function gapQ(item: VocabItem, words: Word[]): ChoiceQ | null {
   const sentence = gapSentence(item.term, item.example);
   if (!sentence) return null;
-  const options = shuffle([item.term, ...distinctOthers(items.filter((i) => i.id !== item.id).map((i) => i.term), item.term, 3)]);
+  const options = shuffle([item.term, ...distinctOthers(rivals(item, words).map((w) => w.term), item.term, 3)]);
   return {
     kind: "choice",
     itemId: item.id,
@@ -107,7 +118,7 @@ function gapQ(item: VocabItem, items: VocabItem[]): ChoiceQ | null {
   };
 }
 
-function typeQ(item: VocabItem, audio: boolean): TypeQ {
+function typeQ(item: VocabItem, audio: boolean, words: Word[] = []): TypeQ {
   return {
     kind: "type",
     itemId: item.id,
@@ -115,6 +126,7 @@ function typeQ(item: VocabItem, audio: boolean): TypeQ {
     prompt: item.meaning,
     sub: item.pos ? `(${item.pos})` : undefined,
     answer: item.term,
+    alsoRight: audio ? [] : words.filter((w) => w.id !== item.id && overlaps(w, item)).map((w) => w.term),
     speakText: item.term,
     audioFirst: audio,
   };
@@ -146,7 +158,7 @@ function askAgain(q: Question): Question {
   return { ...q, label, options, answer: options.indexOf(q.options[q.answer]) };
 }
 
-function buildQuestions(game: VocabGameId, items: VocabItem[]): Question[] {
+function buildQuestions(game: VocabGameId, items: VocabItem[], extra: Word[] = []): Question[] {
   if (items.length === 0) return [];
   const list = shuffle(items);
   if (game === "mcq") return pick(items, 20).map((it, i) => choiceQ(it, items, i % 3 === 2 ? "meaning" : "term"));
@@ -156,7 +168,8 @@ function buildQuestions(game: VocabGameId, items: VocabItem[]): Question[] {
   }
   if (game === "listen") return pick(items, 15).map((it) => typeQ(it, canSpeak()));
   if (game === "review") {
-    return list.map((it, i) => (items.length >= 2 && i % 2 === 0 ? choiceQ(it, items, "term") : typeQ(it, false)));
+    const words: Word[] = [...items, ...extra];
+    return list.map((it, i) => (words.length >= 2 && i % 2 === 0 ? choiceQ(it, words, "term") : typeQ(it, false, words)));
   }
   if (game === "race") {
     const out: Question[] = [];
@@ -196,6 +209,9 @@ type PlayResult = {
   srs?: SrsSummary;
 };
 
+/** Waits before sending an unsaved play again; after the last one the student gets a button. */
+const RETRY_WAITS = [1500, 4000];
+
 const RACE_SECONDS = 60;
 const RACE_FINISH = 30;
 
@@ -215,6 +231,7 @@ export function VocabPlay({
   setHrefBase: string;
 }) {
   const [items, setItems] = useState<VocabItem[] | null>(null);
+  const [extraWords, setExtraWords] = useState<Word[]>([]);
   const [title, setTitle] = useState("");
   const [ghosts, setGhosts] = useState<RaceGhost[]>([]);
   const [error, setError] = useState("");
@@ -229,14 +246,17 @@ export function VocabPlay({
   const [saving, setSaving] = useState(false);
   const [confetti, setConfetti] = useState(0);
   const [saveError, setSaveError] = useState("");
+  // The play to save. Its id goes with every attempt, so the server counts it once.
+  const pending = useRef<{ playId: string; body: string; celebrate: boolean } | null>(null);
 
   useEffect(() => {
     let alive = true;
     (async () => {
       try {
         if (game === "review") {
-          const r = await api<{ items: VocabItem[] }>("/api/vocab/review");
+          const r = await api<{ items: VocabItem[]; pool: Word[] }>("/api/vocab/review");
           if (!alive) return;
+          setExtraWords(r.pool);
           setItems(r.items);
           setTitle("Ôn từ cần ôn");
         } else if (setId) {
@@ -260,7 +280,9 @@ export function VocabPlay({
 
   const start = useCallback(() => {
     stats.current = { correct: 0, total: 0, combo: 0, maxCombo: 0, started: Date.now(), ended: 0, results: [] };
+    pending.current = null;
     setResult(null);
+    setSaving(false);
     setSaveError("");
     setRound((r) => r + 1);
     if (game === "race") {
@@ -306,7 +328,38 @@ export function VocabPlay({
     force((n) => n + 1);
   }, []);
 
-  const onFinish = useCallback(async () => {
+  const save = useCallback(async () => {
+    const play = pending.current;
+    if (!play) return;
+    const current = () => pending.current?.playId === play.playId;
+    setSaving(true);
+    setSaveError("");
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const r = await api<PlayResult>("/api/vocab/plays", { method: "POST", body: play.body });
+        if (!current()) return; // a new round has started; the play is saved all the same
+        setResult(r);
+        setSaving(false);
+        if (r.newBadges.length > 0 || r.beatAll || play.celebrate) {
+          setConfetti((n) => n + 1);
+          sfx("win");
+        }
+        return;
+      } catch (e) {
+        const refused = e instanceof ApiError && e.status < 500;
+        if (!refused && attempt < RETRY_WAITS.length) {
+          await new Promise((done) => window.setTimeout(done, RETRY_WAITS[attempt]));
+          continue;
+        }
+        if (!current()) return;
+        setSaving(false);
+        setSaveError(e instanceof ApiError ? e.message : "Mạng đang yếu nên chưa lưu được lượt này. Đừng tắt trang, bấm Lưu lại khi có mạng nhé.");
+        return;
+      }
+    }
+  }, []);
+
+  const onFinish = useCallback(() => {
     const s = stats.current;
     if (s.ended) return;
     s.ended = Date.now();
@@ -316,40 +369,34 @@ export function VocabPlay({
       sfx("win");
       return;
     }
-    setSaving(true);
-    try {
-      const r = await api<PlayResult>("/api/vocab/plays", {
-        method: "POST",
-        body: JSON.stringify({
-          setId: game === "review" ? null : setId,
-          classId,
-          game,
-          correct: s.correct,
-          total: s.total,
-          maxCombo: s.maxCombo,
-          durationMs: s.ended - s.started,
-          results: s.results,
-        }),
-      });
-      setResult(r);
-      if (r.newBadges.length > 0 || r.beatAll || (s.total >= 5 && s.correct === s.total)) {
-        setConfetti((n) => n + 1);
-        sfx("win");
-      }
-    } catch (e) {
-      setSaveError(e instanceof Error ? e.message : "Không lưu được điểm.");
-    } finally {
-      setSaving(false);
-    }
-  }, [preview, game, setId, classId]);
+    // A phone that slept through the end of a race reports more than the 60 seconds played.
+    const elapsed = s.ended - s.started;
+    const playId = newPlayId();
+    pending.current = {
+      playId,
+      celebrate: s.total >= 5 && s.correct === s.total,
+      body: JSON.stringify({
+        playId,
+        setId: game === "review" ? null : setId,
+        classId,
+        game,
+        correct: s.correct,
+        total: s.total,
+        maxCombo: s.maxCombo,
+        durationMs: game === "race" ? Math.min(elapsed, RACE_SECONDS * 1000) : elapsed,
+        results: s.results,
+      }),
+    };
+    void save();
+  }, [preview, game, setId, classId, save]);
 
   const playable = items ?? [];
   const avail = useMemo(() => gameAvailability(playable), [playable]);
   const questions = useMemo(
-    () => (["mcq", "gap", "listen", "review", "race"].includes(game) ? buildQuestions(game, playable) : []),
+    () => (["mcq", "gap", "listen", "review", "race"].includes(game) ? buildQuestions(game, playable, extraWords) : []),
     // a new round reshuffles
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [game, playable, round]
+    [game, playable, extraWords, round]
   );
 
   const s = stats.current;
@@ -417,6 +464,7 @@ export function VocabPlay({
           result={result}
           saving={saving}
           saveError={saveError}
+          onSaveAgain={save}
           onAgain={start}
           setHref={game === "review" ? backHref : setHrefBase}
           backHref={backHref}
@@ -424,6 +472,13 @@ export function VocabPlay({
       )}
     </PlayShell>
   );
+}
+
+function newPlayId(): string {
+  // randomUUID needs https; a random string is enough where it is missing
+  return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
 }
 
 function uniqueWrong(results: Array<{ itemId: string; ok: boolean }>, items: VocabItem[]): VocabItem[] {
@@ -533,7 +588,7 @@ function QuizRunner({
 
   const submitTyped = () => {
     if (!q || q.kind !== "type" || locked || !typed.trim()) return;
-    const ok = sameAnswer(typed, q.answer);
+    const ok = [q.answer, ...(q.alsoRight ?? [])].some((a) => sameAnswer(typed, a));
     setTypedResult(ok);
     if (!ok) {
       setShake((n) => n + 1);
@@ -842,6 +897,13 @@ function FlashGame({ items, onAnswer, onFinish }: { items: VocabItem[]; onAnswer
 /* Ghép cặp                                                           */
 /* ------------------------------------------------------------------ */
 
+/** Can these words and meanings still be paired up completely? (at most 6 a side) */
+function pairable(words: VocabItem[], meanings: VocabItem[]): boolean {
+  if (words.length === 0) return true;
+  const [w, ...rest] = words;
+  return meanings.some((m) => overlaps(w, m) && pairable(rest, meanings.filter((x) => x !== m)));
+}
+
 function MatchGame({ items, onAnswer, onFinish }: { items: VocabItem[]; onAnswer: (id: string, ok: boolean) => void; onFinish: () => void }) {
   const rounds = useMemo(() => {
     const list = pick(items, 20);
@@ -857,25 +919,36 @@ function MatchGame({ items, onAnswer, onFinish }: { items: VocabItem[]; onAnswer
   const rights = useMemo(() => shuffle(round), [round]);
   const [left, setLeft] = useState<string | null>(null);
   const [right, setRight] = useState<string | null>(null);
-  const [matched, setMatched] = useState<Set<string>>(new Set());
+  // Two words may share a meaning, so each side keeps its own list of finished tiles.
+  const [matched, setMatched] = useState<{ l: string[]; r: string[] }>({ l: [], r: [] });
   const [failed, setFailed] = useState<Set<string>>(new Set());
   const [bad, setBad] = useState<{ l: string; r: string } | null>(null);
 
   useEffect(() => {
     if (!left || !right) return;
-    if (left === right) {
+    const word = round.find((i) => i.id === left)!;
+    const meaning = round.find((i) => i.id === right)!;
+    // Another word's tile is fine too when it means the same, as long as the
+    // tiles left over can still all be paired (so a round never gets stuck).
+    const fits =
+      overlaps(word, meaning) &&
+      pairable(
+        round.filter((i) => i.id !== left && !matched.l.includes(i.id)),
+        round.filter((i) => i.id !== right && !matched.r.includes(i.id))
+      );
+    if (fits) {
       const ok = !failed.has(left);
       onAnswer(left, ok);
-      const next = new Set(matched).add(left);
+      const next = { l: [...matched.l, left], r: [...matched.r, right] };
       setMatched(next);
       setLeft(null);
       setRight(null);
-      if (next.size === round.length) {
+      if (next.l.length === round.length) {
         window.setTimeout(() => {
           if (r + 1 >= rounds.length) onFinish();
           else {
             setR(r + 1);
-            setMatched(new Set());
+            setMatched({ l: [], r: [] });
           }
         }, 450);
       }
@@ -894,7 +967,7 @@ function MatchGame({ items, onAnswer, onFinish }: { items: VocabItem[]; onAnswer
   }, [left, right]);
 
   const tile = (id: string, text: string, side: "l" | "r", isWord: boolean) => {
-    const done = matched.has(id);
+    const done = matched[side].includes(id);
     const sel = side === "l" ? left === id : right === id;
     const wrong = bad && (side === "l" ? bad.l === id : bad.r === id);
     return (
@@ -1074,6 +1147,7 @@ function Results({
   result,
   saving,
   saveError,
+  onSaveAgain,
   onAgain,
   setHref,
   backHref,
@@ -1088,6 +1162,7 @@ function Results({
   result: PlayResult | null;
   saving: boolean;
   saveError: string;
+  onSaveAgain: () => void;
   onAgain: () => void;
   setHref: string;
   backHref: string;
@@ -1130,7 +1205,14 @@ function Results({
         </div>
         {result?.beatAll && <p className="mt-3 rounded-2xl bg-[#FFF4DE] px-3 py-2 text-[14px] font-extrabold text-[#7A4A00]">Em vừa vượt mặt cả đường đua!</p>}
         {note && <p className="mt-3 text-[13px] text-[#4B6584]">{note}</p>}
-        {saveError && <p className="mt-3 text-[13px] font-bold text-[#9B1F45]">{saveError}</p>}
+        {saveError && (
+          <div className="mt-3 rounded-2xl bg-[#FDECEC] px-4 py-3" role="alert">
+            <p className="text-[14px] font-bold text-[#9B1F45]">{saveError}</p>
+            <button type="button" onClick={onSaveAgain} className="btn-tangerine mt-2 inline-flex min-h-[44px] items-center rounded-full px-6 text-[15px] font-extrabold">
+              Lưu lại
+            </button>
+          </div>
+        )}
         {result && (
           <p className="mt-3 text-[13px] text-[#4B6584]">
             Tổng {formatXu(result.xpTotal)} xu · chuỗi {result.streak} ngày · đã thuộc {result.mastered} từ
@@ -1198,6 +1280,14 @@ function SrsPanel({ srs }: { srs: SrsSummary }) {
     });
   }
   if (srs.lapsed > 0) rows.push({ tone: "text-[#9B1F45] bg-[#FDECEC]", text: `${srs.lapsed} từ còn sai: về hộp 1, gặp lại ngày mai` });
+  if (srs.stillNew > 0) rows.push({ tone: "text-[#9B1F45] bg-[#FDECEC]", text: `${srs.stillNew} từ mới chưa nhớ: hôm nay ôn lại lần nữa nhé` });
+  if (srs.slips > 0) rows.push({ tone: "text-[#7A4A00] bg-[#FFF4DE]", text: `${srs.slips} từ trượt lúc đua: vẫn giữ hộp cũ` });
+  if (srs.selfRated > 0) {
+    rows.push({
+      tone: "text-[#7A4A00] bg-[#FFF4DE]",
+      text: `${srs.selfRated} từ vẫn đang đến hạn: lật thẻ là để nhớ lại, chơi Ôn tập hoặc trò khác để lên hộp`,
+    });
+  }
   if (srs.early > 0) {
     rows.push({
       tone: "text-[#4B6584] bg-[#F3F8FF]",

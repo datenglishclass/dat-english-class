@@ -30,6 +30,7 @@ import {
   scoreText,
 } from "./StatusBadge";
 import type { LessonStatus } from "@/lib/types";
+import { vnDay } from "@/lib/vocab/shared";
 import { BulkStudentsModal } from "@/components/BulkStudentsModal";
 import { BulkTaughtBar } from "@/components/BulkTaughtBar";
 import { DangerZone } from "@/components/DangerZone";
@@ -224,7 +225,7 @@ export function ClassDetailView({ classId }: { classId: string }) {
     setLessonStatus(lesson.status);
     setLessonDate(
       lesson.taught_date ||
-        (lesson.status === "not_taught" ? new Date().toISOString().slice(0, 10) : "")
+        (lesson.status === "not_taught" ? vnDay() : "")
     );
     setLessonPrivateNote(lesson.teacher_private_note || "");
     setLessonReviewNote(lesson.review_needed_note || "");

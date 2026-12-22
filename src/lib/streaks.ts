@@ -1,5 +1,6 @@
 import { execute, queryAll, queryOne } from "./db";
 import type { SessionUser } from "./types";
+import { addDays, vnDay } from "./vocab/shared";
 
 export interface StreakMilestoneDef {
   days: 3 | 7 | 21 | 30;
@@ -109,17 +110,15 @@ const MILESTONE_CONFIG: Array<{
   },
 ];
 
-function toLocalDateStr(d: Date): string {
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+// Days are Vietnam days. The server runs on UTC, where a 06:00 study session
+// would still count for the day before.
+function daysAgoDateStr(daysAgo: number): string {
+  return addDays(vnDay(), -daysAgo);
 }
 
-function daysAgoDateStr(daysAgo: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() - daysAgo);
-  return toLocalDateStr(d);
+/** A streak lives while the last active day is today or yesterday. */
+function liveStreak(current: number, lastActive: string | null): number {
+  return lastActive && lastActive >= daysAgoDateStr(1) ? current : 0;
 }
 
 function buildConsecutiveDates(count: number, endDaysAgo: number): string[] {
@@ -145,18 +144,13 @@ const DEMO_STREAK_PRESETS: Record<
 
 export async function ensureStudentStreaksSeeded(): Promise<void> {
   const students = await queryAll<{ id: string }>(
-    "SELECT id FROM users WHERE role = 'student'"
+    `SELECT u.id FROM users u LEFT JOIN student_streaks ss ON ss.student_id = u.id
+     WHERE u.role = 'student' AND ss.student_id IS NULL`
   );
 
   const nowIso = new Date().toISOString();
 
   for (const s of students) {
-    const existing = await queryOne(
-      "SELECT student_id FROM student_streaks WHERE student_id = ?",
-      [s.id]
-    );
-    if (existing) continue;
-
     const preset = DEMO_STREAK_PRESETS[s.id];
     if (preset) {
       const dates = buildConsecutiveDates(preset.current, preset.endDaysAgo);
@@ -195,7 +189,7 @@ export async function recordStudentStreakActivity(studentId: string): Promise<{
   newlyUnlockedMilestones: number[];
 }> {
   await ensureStudentStreaksSeeded();
-  const today = toLocalDateStr(new Date());
+  const today = vnDay();
   const yesterday = daysAgoDateStr(1);
 
   const row = await queryOne<{
@@ -285,8 +279,8 @@ export async function recordStudentStreakActivity(studentId: string): Promise<{
   };
 }
 
-function getVietnameseDayLabel(d: Date): string {
-  const day = d.getDay();
+function getVietnameseDayLabel(date: string): string {
+  const day = new Date(`${date}T00:00:00Z`).getUTCDay();
   if (day === 0) return "CN";
   return `T${day + 1}`;
 }
@@ -295,9 +289,9 @@ export async function getStreakHubData(
   user: SessionUser
 ): Promise<StreakHubPayload> {
   await ensureStudentStreaksSeeded();
-  const today = toLocalDateStr(new Date());
+  const today = vnDay();
 
-  const rows = await queryAll<{
+  const stored = await queryAll<{
     student_id: string;
     name: string;
     avatar_color: string;
@@ -325,9 +319,19 @@ export async function getStreakHubData(
              WHERE sa.student_id = u.id AND sv.version_number >= 2) AS revision_count
      FROM users u
      JOIN student_streaks ss ON ss.student_id = u.id
-     WHERE u.role = 'student'
-     ORDER BY ss.current_streak DESC, ss.longest_streak DESC, ss.total_active_days DESC, u.name ASC`
+     WHERE u.role = 'student'`
   );
+  // current_streak is only written when a student studies, so a broken streak
+  // keeps its old number in the table: work out today's value before ranking.
+  const rows = stored
+    .map((r) => ({ ...r, current_streak: liveStreak(r.current_streak, r.last_active_date) }))
+    .sort(
+      (a, b) =>
+        b.current_streak - a.current_streak ||
+        b.longest_streak - a.longest_streak ||
+        b.total_active_days - a.total_active_days ||
+        a.name.localeCompare(b.name, "vi")
+    );
 
   const leaderboard: LeaderboardEntry[] = rows.map((r, idx) => {
     const rank = idx + 1;
@@ -382,12 +386,10 @@ export async function getStreakHubData(
     }
 
     const recent7Days: DayActivity[] = Array.from({ length: 7 }, (_, i) => {
-      const d = new Date();
-      d.setDate(d.getDate() - (6 - i));
-      const ds = toLocalDateStr(d);
+      const ds = daysAgoDateStr(6 - i);
       return {
         date: ds,
-        dayLabel: getVietnameseDayLabel(d),
+        dayLabel: getVietnameseDayLabel(ds),
         active: activeDatesSet.has(ds),
         isToday: ds === today,
       };
