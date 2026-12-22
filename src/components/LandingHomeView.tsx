@@ -503,7 +503,7 @@ export function LandingHomeView({
       </div>
 
       {/* Single Responsive 3D Book Mascot Hilltop Stage (One WebGL context, sits at z-10 below hero CTA z-30 so CTA clicks are never blocked!) */}
-      <div className="relative lg:absolute lg:bottom-[14px] lg:left-[4%] xl:left-[7%] mx-auto w-full max-w-[460px] lg:max-w-none lg:w-[560px] xl:w-[610px] h-[250px] lg:h-[300px] xl:h-[320px] z-10 pointer-events-auto">
+      <div className="relative lg:absolute lg:bottom-[14px] lg:left-[4%] xl:left-[7%] mx-auto w-full max-w-[460px] lg:max-w-none lg:w-[560px] xl:w-[610px] h-[270px] lg:h-[310px] xl:h-[340px] z-10 pointer-events-auto">
         <Mascot3DScene />
       </div>
 
