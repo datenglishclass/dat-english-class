@@ -17,16 +17,20 @@ import {
 } from "lucide-react";
 import type { SessionUser } from "@/lib/types";
 import { forgetPushOnThisDevice } from "@/lib/push-client";
+import { NoelFooter, NoelGarland, NoelSnow, SantaHat } from "./noel/NoelDecor";
 
 export function BrandMascot({ size = 36 }: { size?: number }) {
   return (
-    /* eslint-disable-next-line @next/next/no-img-element */
-    <img
-      src="/images/dat-logo.png"
-      alt="DAT'S ENGLISH CLASS"
-      style={{ height: size, width: "auto" }}
-      className="object-contain select-none shrink-0"
-    />
+    <span className="relative inline-flex shrink-0">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/images/dat-logo.png"
+        alt="DAT'S ENGLISH CLASS"
+        style={{ height: size, width: "auto" }}
+        className="object-contain select-none shrink-0"
+      />
+      <SantaHat size={size} />
+    </span>
   );
 }
 
@@ -51,6 +55,8 @@ export function AppShell({
   const unread = useUnreadMessages(pathname);
   const messagesHref = isTeacher ? "/teacher/messages" : "/student/messages";
   const onMessages = pathname.startsWith(messagesHref);
+  // Pages for writing, marking or playing stay free of falling snow
+  const focus = /^\/teacher\/grading|^\/student\/assignments|\/messages|\/tu-vung\/.|\/new$/.test(pathname);
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -69,9 +75,10 @@ export function AppShell({
                   DAT&apos;S ENGLISH CLASS
                 </span>
                 <span className="block text-[12px] font-medium text-[#5c7494]">
-                  {isTeacher
-                    ? "Dashboard giáo viên IELTS"
-                    : "Góc học tập IELTS"}
+                  <span className="noel:hidden">
+                    {isTeacher ? "Dashboard giáo viên IELTS" : "Góc học tập IELTS"}
+                  </span>
+                  <span className="hidden noel:inline">Giáng sinh an lành</span>
                 </span>
               </div>
             </Link>
@@ -345,11 +352,14 @@ export function AppShell({
             </Link>
           </div>
         )}
+        <NoelGarland />
       </header>
 
+      {!focus && <NoelSnow />}
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
         {children}
       </main>
+      {!focus && <NoelFooter />}
     </div>
   );
 }

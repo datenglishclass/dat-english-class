@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Christmas look, set by lib/noel-script.ts: use as noel:hidden, noel:bg-... */
+@custom-variant noel (&:where([data-noel] *));
+
 /* Readable floor for the app's dense screens: Tailwind's 12px "xs" becomes 13px,
    and no text goes below 12px (arbitrary 9-11px sizes were raised to 12px). */
 @theme {
@@ -406,4 +409,71 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .vocab-pop, .vocab-shake, .vocab-bob, .vocab-flip { animation: none; }
   .vocab-confetti-piece { display: none; }
+}
+
+/* ---------- Giáng sinh (html[data-noel], see lib/noel-script.ts) ---------- */
+.login-sky {
+  background: linear-gradient(115deg, rgba(16, 56, 140, 0.72) 0%, rgba(34, 108, 224, 0.45) 60%, rgba(16, 36, 63, 0.35) 100%),
+    url("/images/hero-ielts-journey.jpg") center / cover #226ce0;
+}
+[data-noel] .login-sky {
+  background: linear-gradient(115deg, rgba(8, 24, 74, 0.62) 0%, rgba(16, 48, 118, 0.3) 60%, rgba(16, 36, 63, 0.12) 100%),
+    url("/images/hero-noel.jpg") 60% center / cover #17408f;
+}
+[data-noel] .hero-aqua-gradient {
+  background-color: #17408f;
+  background-image: linear-gradient(100deg, rgba(9, 26, 78, 0.93) 0%, rgba(14, 42, 108, 0.72) 50%, rgba(20, 56, 132, 0.14) 100%),
+    url("/images/hero-noel.jpg");
+  background-position: 78% 72%;
+}
+[data-noel] .vocab-sky {
+  background: linear-gradient(170deg, rgba(9, 26, 78, 0.86) 0%, rgba(20, 60, 140, 0.62) 100%), url("/images/hero-noel.jpg") 80% 60% / cover #17408f;
+}
+.noel-garland {
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 34px;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22176%22 height=%2234%22%3E%3Cpath d=%22M0 3Q44 21 88 3Q132 21 176 3%22 fill=%22none%22 stroke=%22%232f6b57%22 stroke-width=%221.6%22/%3E%3Cpath d=%22M12 7.0h4v3h-4z%22 fill=%22%232f6b57%22/%3E%3Cpath d=%22M11.5 10.0q-3.5 5 2.5 11q6-6 2.5-11z%22 fill=%22%23e5383f%22/%3E%3Cpath d=%22M42 11h4v3h-4z%22 fill=%22%232f6b57%22/%3E%3Cpath d=%22M41.5 14q-3.5 5 2.5 11q6-6 2.5-11z%22 fill=%22%23f5b52e%22/%3E%3Cpath d=%22M72 7.0h4v3h-4z%22 fill=%22%232f6b57%22/%3E%3Cpath d=%22M71.5 10.0q-3.5 5 2.5 11q6-6 2.5-11z%22 fill=%22%232a9d5c%22/%3E%3Cpath d=%22M100 7.0h4v3h-4z%22 fill=%22%232f6b57%22/%3E%3Cpath d=%22M99.5 10.0q-3.5 5 2.5 11q6-6 2.5-11z%22 fill=%22%233b8af0%22/%3E%3Cpath d=%22M130 11h4v3h-4z%22 fill=%22%232f6b57%22/%3E%3Cpath d=%22M129.5 14q-3.5 5 2.5 11q6-6 2.5-11z%22 fill=%22%23e5383f%22/%3E%3Cpath d=%22M160 7.0h4v3h-4z%22 fill=%22%232f6b57%22/%3E%3Cpath d=%22M159.5 10.0q-3.5 5 2.5 11q6-6 2.5-11z%22 fill=%22%23f5b52e%22/%3E%3C/svg%3E") 50% 0 repeat-x;
+}
+.noel-garland i {
+  position: absolute;
+  inset: 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22176%22 height=%2234%22%3E%3Ccircle cx=%2214%22 cy=%2215.0%22 r=%229%22 fill=%22%23e5383f%22 fill-opacity=%22.28%22/%3E%3Cpath d=%22M11.5 10.0q-3.5 5 2.5 11q6-6 2.5-11z%22 fill=%22%23e5383f%22/%3E%3Ccircle cx=%2213.2%22 cy=%2214.0%22 r=%221.5%22 fill=%22%23fff%22/%3E%3Ccircle cx=%2274%22 cy=%2215.0%22 r=%229%22 fill=%22%232a9d5c%22 fill-opacity=%22.28%22/%3E%3Cpath d=%22M71.5 10.0q-3.5 5 2.5 11q6-6 2.5-11z%22 fill=%22%232a9d5c%22/%3E%3Ccircle cx=%2273.2%22 cy=%2214.0%22 r=%221.5%22 fill=%22%23fff%22/%3E%3Ccircle cx=%22132%22 cy=%2219%22 r=%229%22 fill=%22%23e5383f%22 fill-opacity=%22.28%22/%3E%3Cpath d=%22M129.5 14q-3.5 5 2.5 11q6-6 2.5-11z%22 fill=%22%23e5383f%22/%3E%3Ccircle cx=%22131.2%22 cy=%2218%22 r=%221.5%22 fill=%22%23fff%22/%3E%3C/svg%3E") 50% 0 repeat-x;
+  animation: noelTwinkle 2.8s ease-in-out infinite;
+}
+.noel-garland i + i {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22176%22 height=%2234%22%3E%3Ccircle cx=%2244%22 cy=%2219%22 r=%229%22 fill=%22%23f5b52e%22 fill-opacity=%22.28%22/%3E%3Cpath d=%22M41.5 14q-3.5 5 2.5 11q6-6 2.5-11z%22 fill=%22%23f5b52e%22/%3E%3Ccircle cx=%2243.2%22 cy=%2218%22 r=%221.5%22 fill=%22%23fff%22/%3E%3Ccircle cx=%22102%22 cy=%2215.0%22 r=%229%22 fill=%22%233b8af0%22 fill-opacity=%22.28%22/%3E%3Cpath d=%22M99.5 10.0q-3.5 5 2.5 11q6-6 2.5-11z%22 fill=%22%233b8af0%22/%3E%3Ccircle cx=%22101.2%22 cy=%2214.0%22 r=%221.5%22 fill=%22%23fff%22/%3E%3Ccircle cx=%22162%22 cy=%2215.0%22 r=%229%22 fill=%22%23f5b52e%22 fill-opacity=%22.28%22/%3E%3Cpath d=%22M159.5 10.0q-3.5 5 2.5 11q6-6 2.5-11z%22 fill=%22%23f5b52e%22/%3E%3Ccircle cx=%22161.2%22 cy=%2214.0%22 r=%221.5%22 fill=%22%23fff%22/%3E%3C/svg%3E");
+  animation-delay: -1.4s;
+}
+@keyframes noelTwinkle {
+  0%, 100% { opacity: 0; }
+  50% { opacity: 1; }
+}
+.noel-snow {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.noel-snow svg {
+  position: absolute;
+  top: -24px;
+  opacity: 0.6;
+  animation: noelFall linear infinite;
+}
+@keyframes noelFall {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50% { transform: translate3d(var(--sway), 52vh, 0) rotate(120deg); }
+  100% { transform: translate3d(0, 105vh, 0) rotate(240deg); }
+}
+@media (max-width: 639px) {
+  [data-noel] .login-sky { background-position: 0 0, 8% center; }
+  .noel-snow svg:nth-child(n + 13) { display: none; }
+  .noel-garland { background-size: 132px auto; }
+  .noel-garland i { background-size: 132px auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .noel-garland i { animation: none; opacity: 1; }
+  .noel-snow { display: none !important; }
 }

@@ -37,17 +37,15 @@ function hop(tau: number, height: number, weight: number): Pose {
 
 const damp = (from: number, to: number, speed: number, dt: number) => from + (to - from) * (1 - Math.exp(-speed * dt));
 
-function skyEnvironment(renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarget {
+function skyEnvironment(renderer: THREE.WebGLRenderer, noel: boolean): THREE.WebGLRenderTarget {
   const c = document.createElement("canvas");
   c.width = 512;
   c.height = 256;
   const ctx = c.getContext("2d")!;
   const g = ctx.createLinearGradient(0, 0, 0, 256);
-  g.addColorStop(0, "#d6ebff");
-  g.addColorStop(0.42, "#f4f9ff");
-  g.addColorStop(0.5, "#fff6e4");
-  g.addColorStop(0.58, "#f1f3de");
-  g.addColorStop(1, "#d3dfc4");
+  // Christmas Eve: blue night above, moonlit snow below
+  const sky = noel ? ["#a9c3f7", "#dbe7ff", "#ffeccf", "#e4edff", "#cfdef8"] : ["#d6ebff", "#f4f9ff", "#fff6e4", "#f1f3de", "#d3dfc4"];
+  [0, 0.42, 0.5, 0.58, 1].forEach((at, i) => g.addColorStop(at, sky[i]));
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 512, 256);
   for (const [x, y, r] of [[150, 62, 46], [330, 84, 60]]) {
@@ -156,7 +154,7 @@ async function loadCustomModels(rigs: Rig[], mixers: THREE.AnimationMixer[], ali
   return loaded;
 }
 
-export function Mascot3DScene() {
+export function Mascot3DScene({ noel = false }: { noel?: boolean }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
   const [mixamoCount, setMixamoCount] = useState(0);
@@ -187,7 +185,7 @@ export function Mascot3DScene() {
     container.appendChild(canvas);
 
     const scene = new THREE.Scene();
-    const env = skyEnvironment(renderer);
+    const env = skyEnvironment(renderer, noel);
     scene.environment = env.texture;
     scene.environmentIntensity = 0.86;
 
@@ -204,7 +202,7 @@ export function Mascot3DScene() {
     rim.position.set(-4, 4, -5);
     scene.add(sun, rim);
 
-    const rigs = [buildRadish(), buildBear(), buildGoldfish()];
+    const rigs = [buildRadish(noel), buildBear(noel), buildGoldfish(noel)];
     for (const r of rigs) {
       r.root.position.set(r.x, 0, r.z);
       r.root.rotation.y = r.turn;
@@ -228,7 +226,7 @@ export function Mascot3DScene() {
       return m;
     });
 
-    const colors = [0xffcb2e, 0x3fa9f7, 0xb884f2, 0xff9326, 0x5cc83f, 0xff6f9c];
+    const colors = noel ? [0xe5262f, 0xffffff, 0x2a9d5c, 0xffcb2e] : [0xffcb2e, 0x3fa9f7, 0xb884f2, 0xff9326, 0x5cc83f, 0xff6f9c];
     const confetti = Array.from({ length: 36 }, (_, i) => {
       const m = new THREE.Mesh(bit, new THREE.MeshStandardMaterial({ color: colors[i % colors.length], roughness: 0.5 }));
       m.visible = false;
@@ -415,7 +413,7 @@ export function Mascot3DScene() {
       const h = Math.max(180, Math.floor(box.height));
       camera.aspect = w / h;
       const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-      const tall = VIEW.top - VIEW.bottom;
+      const tall = VIEW.top + (noel ? 0.2 : 0) - VIEW.bottom; // room above the hat
       const dist = Math.max(tall / 2 / half, VIEW.width / 2 / (half * camera.aspect)) + 0.6;
       // Extra height goes above the heads, so feet stay near the bottom edge
       const mid = VIEW.bottom + (dist - 0.6) * half;
@@ -494,7 +492,7 @@ export function Mascot3DScene() {
       renderer.dispose();
       canvas.remove();
     };
-  }, []);
+  }, [noel]);
 
   if (webglFailed) return null;
 

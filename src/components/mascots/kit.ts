@@ -377,12 +377,12 @@ export function foot(x: number, mat: THREE.Material) {
   return g;
 }
 
-export function contactShadow() {
+export function contactShadow(rgb = "12,58,30") {
   const tex = canvasTexture(128, (ctx, s) => {
     const g = ctx.createRadialGradient(s / 2, s / 2, 4, s / 2, s / 2, s / 2);
-    g.addColorStop(0, "rgba(12,58,30,.62)");
-    g.addColorStop(0.5, "rgba(12,58,30,.26)");
-    g.addColorStop(1, "rgba(12,58,30,0)");
+    g.addColorStop(0, `rgba(${rgb},.62)`);
+    g.addColorStop(0.5, `rgba(${rgb},.26)`);
+    g.addColorStop(1, `rgba(${rgb},0)`);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, s, s);
   });

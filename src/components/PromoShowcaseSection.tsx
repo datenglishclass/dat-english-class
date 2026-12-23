@@ -95,7 +95,7 @@ export function PromoShowcaseSection({
     >
       {/* Soft Curved Cloud Wave Transition from Sunlit Meadow Hero */}
       <svg
-        className="w-full h-10 sm:h-14 text-[#f6fbff] bg-[#2a6b29] block -mb-px"
+        className="w-full h-10 sm:h-14 text-[#f6fbff] bg-[#2a6b29] noel:bg-[#a5c2ee] block -mb-px"
         viewBox="0 0 1440 72"
         preserveAspectRatio="none"
         fill="currentColor"

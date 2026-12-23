@@ -242,7 +242,8 @@ export function StudentHomeView() {
       <div className="hero-aqua-gradient rounded-3xl p-4 sm:p-7 text-white shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
         <div>
           <p className="text-xs font-extrabold uppercase tracking-wider text-white/90">
-            Chào {data.student.name}
+            <span className="noel:hidden">Chào</span>
+            <span className="hidden noel:inline">Giáng sinh an lành,</span> {data.student.name}
           </p>
           <h1 className="text-xl sm:text-3xl font-extrabold tracking-tight mt-1">
             Bài tập theo tuần của bạn

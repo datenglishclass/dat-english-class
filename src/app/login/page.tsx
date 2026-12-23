@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, KeyRound, Sparkles, UserPlus } from "lucide-react";
 import { BrandMascot } from "@/components/AppShell";
+import { NoelSnow } from "@/components/noel/NoelDecor";
 import { isDemoMode } from "@/lib/mode";
 
 const DEMO = isDemoMode();
@@ -110,12 +111,9 @@ export default function LoginPage() {
 
   return (
     <div
-      className="min-h-screen flex flex-col justify-between p-4 sm:p-8 relative overflow-hidden bg-[#226ce0] bg-cover bg-center"
-      style={{
-        backgroundImage:
-          "linear-gradient(115deg, rgba(16, 56, 140, 0.72) 0%, rgba(34, 108, 224, 0.45) 60%, rgba(16, 36, 63, 0.35) 100%), url('/images/hero-ielts-journey.jpg')",
-      }}
+      className="min-h-screen flex flex-col justify-between p-4 sm:p-8 relative overflow-hidden login-sky"
     >
+      <NoelSnow bright />
       <div className="relative z-10 mx-auto w-full max-w-5xl flex items-center justify-between pb-4">
         <Link
           href="/"

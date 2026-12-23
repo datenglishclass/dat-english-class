@@ -29,6 +29,8 @@ import type {
 import { BrandMascot } from "./AppShell";
 import { StorybookWorldCanvas } from "./StorybookWorldCanvas";
 import { Mascot3DScene } from "./Mascot3DScene";
+import { NoelWorldCanvas } from "./noel/NoelWorldCanvas";
+import { useNoel } from "@/lib/noel";
 import { PromoShowcaseSection } from "./PromoShowcaseSection";
 import { MagneticButton } from "./InteractiveMotionPrimitives";
 
@@ -102,6 +104,7 @@ export function LandingHomeView({
   notifications: HomeNotification[];
 }) {
   const router = useRouter();
+  const noel = useNoel();
   const [quickLoading, setQuickLoading] = useState<string | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
 
@@ -167,9 +170,10 @@ export function LandingHomeView({
 
   return (
     <div className="min-h-screen w-full overflow-x-clip">
-      <main className="relative min-h-screen w-full flex flex-col justify-between overflow-hidden bg-[#1b63dc] text-[#10243f]">
-      {/* Live 60fps Procedural Meadow, Sky, Sun Rays, Clouds, Birds & Wind-Physics Grass */}
-      <StorybookWorldCanvas onParallaxUpdate={handleParallaxUpdate} />
+      <main className="relative min-h-screen w-full flex flex-col justify-between overflow-hidden bg-[#1b63dc] noel:bg-[#17408f] text-[#10243f]">
+      {/* Live 60fps world: the meadow, or its Christmas Eve in December */}
+      {noel === true && <NoelWorldCanvas onParallaxUpdate={handleParallaxUpdate} />}
+      {noel === false && <StorybookWorldCanvas onParallaxUpdate={handleParallaxUpdate} />}
 
       {/* Subtle left-side scrim so editorial white copy stays effortlessly readable */}
       <div
@@ -301,7 +305,12 @@ export function LandingHomeView({
               ? user.role === "teacher"
                 ? `THÔNG BÁO CỦA ${user.name.toUpperCase()}`
                 : `GÓC HỌC TẬP · ${user.name.toUpperCase()}`
-              : "DAT'S ENGLISH CLASS · IELTS PORTAL"}
+              : (
+                  <>
+                    <span className="noel:hidden">DAT&apos;S ENGLISH CLASS · IELTS PORTAL</span>
+                    <span className="hidden noel:inline">Giáng sinh an lành cả lớp nhé</span>
+                  </>
+                )}
           </div>
 
           <h1
@@ -504,12 +513,12 @@ export function LandingHomeView({
 
       {/* Single Responsive 3D Book Mascot Hilltop Stage (One WebGL context, sits at z-10 below hero CTA z-30 so CTA clicks are never blocked!) */}
       <div className="relative lg:absolute lg:bottom-[14px] lg:left-[4%] xl:left-[7%] mx-auto w-full max-w-[460px] lg:max-w-none lg:w-[560px] xl:w-[610px] h-[270px] lg:h-[310px] xl:h-[340px] z-10 pointer-events-auto">
-        <Mascot3DScene />
+        {noel !== null && <Mascot3DScene noel={noel} />}
       </div>
 
       {/* Subtle Bottom Interactive Hint & Playful Scroll Pill to Thầy Đạt Promo Showcase */}
       <div className="relative z-30 mx-auto w-full max-w-7xl px-5 sm:px-8 pb-4 flex flex-wrap items-center justify-between gap-3 pointer-events-none">
-        <span className="hidden lg:inline-flex items-center gap-1.5 rounded-full bg-black/22 backdrop-blur-md border border-white/20 px-3 py-1 text-[12px] font-semibold text-white/92">
+        <span className="hidden lg:inline-flex items-center gap-1.5 rounded-full bg-black/22 noel:bg-[#10243f]/70 backdrop-blur-md border border-white/20 px-3 py-1 text-[12px] font-semibold text-white/92">
           <Sparkles className="h-3 w-3 text-[#fde68a]" />
           3 bạn mascot bộ sách IELTS đang chơi tung sao · Nhấn vào để cổ vũ
         </span>

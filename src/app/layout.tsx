@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Be_Vietnam_Pro, Lora } from "next/font/google";
 import "./globals.css";
+import { NOEL_SCRIPT } from "@/lib/noel-script";
 import { ConfirmHost } from "@/components/ConfirmDialog";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 
@@ -46,7 +47,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="vi" className={`${beVietnamPro.variable} ${lora.variable}`}>
+    <html lang="vi" className={`${beVietnamPro.variable} ${lora.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: NOEL_SCRIPT }} />
+      </head>
       <body className="antialiased selection:bg-[#256fe5]/20 selection:text-[#10243f]">
         {children}
         <ConfirmHost />

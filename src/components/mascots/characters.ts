@@ -20,14 +20,16 @@ import {
   turned,
   type Rig,
 } from "./kit";
+import { antlers, bauble, candyCane, holly, redNose, santaHat } from "./noel";
 
-/** The three friends from the IELTS book covers. Feet stand on y = 0, faces look at +z. */
+/** The three friends from the IELTS book covers. Feet stand on y = 0, faces look at +z.
+    `noel` dresses them for Christmas. */
 
-function base() {
+function base(noel: boolean) {
   const root = new THREE.Group();
   const body = new THREE.Group();
   const head = new THREE.Group();
-  const blob = contactShadow();
+  const blob = contactShadow(noel ? "38,72,140" : undefined);
   body.add(head);
   root.add(body, blob);
   return { root, body, head, blob };
@@ -35,8 +37,8 @@ function base() {
 
 /* ---------------------------- Củ Cải Tím --------------------------- */
 
-export function buildRadish(): Rig {
-  const { root, body, head, blob } = base();
+export function buildRadish(noel = false): Rig {
+  const { root, body, head, blob } = base(noel);
   const yellow = soft(0xffcc2e, { rough: 0.5 });
   const white = soft(0xfffaf3, { rough: 0.6 });
   const green = soft(0x5cc83f, { rough: 0.45, coat: 0.3 });
@@ -67,6 +69,12 @@ export function buildRadish(): Rig {
     p.position.y = 0.06;
     p.rotation.set(l.side === 0 ? -0.18 : 0, l.y, l.z);
     p.add(mesh(l.g, l.mat));
+    if (noel) {
+      const b = bauble(l.side < 0 ? 0xe5262f : l.side > 0 ? 0xffc52b : 0x2f7de0);
+      b.position.set(l.side * 0.04, l.side === 0 ? 0.42 : 0.5, 0.1);
+      b.rotation.z = -l.z;
+      p.add(b);
+    }
     crown.add(p);
     return { p, z: l.z, side: l.side };
   });
@@ -99,21 +107,26 @@ export function buildRadish(): Rig {
     flower.add(ball(0.068, 0.068, 0.03, pink, Math.cos(a) * 0.082, Math.sin(a) * 0.082, 0));
   }
   flower.add(ball(0.05, 0.05, 0.036, yellow, 0, 0, 0.018));
+  if (noel) {
+    flower.clear();
+    flower.add(holly());
+  }
   head.add(flower);
 
   // Neckerchief tied at the front
+  const scarf = noel ? soft(0xe0313a, { rough: 0.8, coat: 0, sheen: 0.5 }) : yellow;
   const ringY = 0.5;
-  const ring = mesh(new THREE.TorusGeometry(bulb.radius(ringY) + 0.02, 0.075, 18, 64), yellow, 0, ringY, 0);
+  const ring = mesh(new THREE.TorusGeometry(bulb.radius(ringY) + 0.02, 0.075, 18, 64), scarf, 0, ringY, 0);
   ring.rotation.x = Math.PI / 2;
   ring.scale.z = 1.15;
   const knot = new THREE.Group();
   knot.position.set(0.26, ringY - 0.01, bulb.front(0.26, ringY) + 0.08);
   knot.rotation.y = 0.35;
-  const tailA = petal(yellow, 0.34, 0.17);
+  const tailA = petal(scarf, 0.34, 0.17);
   tailA.rotation.set(0.25, 0, -0.5);
-  const tailB = petal(yellow, 0.3, 0.16);
+  const tailB = petal(scarf, 0.3, 0.16);
   tailB.rotation.set(0.25, 0, 0.55);
-  knot.add(ball(0.09, 0.08, 0.07, yellow), tailA, tailB);
+  knot.add(ball(0.09, 0.08, 0.07, scarf), tailA, tailB);
   body.add(ring, knot);
 
   const left = arm(-1, 0.76, 0.84, 0.1, white);
@@ -130,6 +143,11 @@ export function buildRadish(): Rig {
     mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.05, 20), shiny(0xd5dbe8), 0, -0.2, 0),
     mesh(new THREE.CapsuleGeometry(0.05, 0.03, 8, 20), soft(0xff7d9c), 0, -0.25, 0)
   );
+  if (noel) {
+    pencil.clear();
+    pencil.rotation.set(0.15, 0, Math.PI - 0.5);
+    pencil.add(candyCane());
+  }
   right.add(pencil);
   body.add(left, right);
 
@@ -153,8 +171,8 @@ export function buildRadish(): Rig {
 
 /* ----------------------------- Gấu Xanh ---------------------------- */
 
-export function buildBear(): Rig {
-  const { root, body, head, blob } = base();
+export function buildBear(noel = false): Rig {
+  const { root, body, head, blob } = base(noel);
   const blue = soft(0x3fa9f7, { rough: 0.66, sheen: 0.4 });
   const pale = soft(0xbfe4ff, { rough: 0.7 });
   const cream = soft(0xfffaf0, { rough: 0.7 });
@@ -242,6 +260,13 @@ export function buildBear(): Rig {
   }
   head.add(phones);
 
+  const santa = noel ? santaHat() : null;
+  if (santa) {
+    santa.hat.position.set(0.01, 0.62, 0.0);
+    santa.hat.rotation.set(-0.04, 0, -0.06);
+    head.add(santa.hat);
+  }
+
   const left = arm(-1, 0.43, 0.84, 0.06, blue, red);
   const right = arm(1, 0.43, 0.84, 0.06, blue, red);
   body.add(left, right);
@@ -250,13 +275,17 @@ export function buildBear(): Rig {
 
   return {
     key: "bear", root, body, head, blob, arms: [left, right], feet,
-    eyesOpen: f.open, eyesHappy: f.happy, top: 2.24,
+    eyesOpen: f.open, eyesHappy: f.happy, top: noel ? 2.52 : 2.24,
     flex: (s, t) => {
       ears.forEach((e, i) => {
         const side = i ? 1 : -1;
         e.rotation.z = -side * (0.5 - s * 0.55) + Math.sin(t * 2.3 + i) * 0.03;
       });
       phones.position.y = s * 0.05;
+      if (santa) {
+        santa.tip.position.y = 0.26 - s * 0.1;
+        santa.tip.rotation.z = Math.sin(t * 2.2) * 0.12 - s * 0.4;
+      }
     },
     x: 0, z: 0.35, turn: 0, phase: 1.9, external: false,
   };
@@ -264,8 +293,8 @@ export function buildBear(): Rig {
 
 /* ----------------------------- Cá Vàng ----------------------------- */
 
-export function buildGoldfish(): Rig {
-  const { root, body, head, blob } = base();
+export function buildGoldfish(noel = false): Rig {
+  const { root, body, head, blob } = base(noel);
   const orange = soft(0xff9326, { rough: 0.5, coat: 0.25 });
   const finMat = soft(0xffa53a, { vertex: true, rough: 0.42, coat: 0.35, sheen: 0.3 });
   finMat.side = THREE.DoubleSide;
@@ -346,6 +375,17 @@ export function buildGoldfish(): Rig {
   crest.position.set(-0.02, 0.4, -0.02);
   crest.add(mesh(fan(0.12, 2.75, (u) => 0.5 + 0.26 * Math.sin(Math.pow(u, 0.7) * Math.PI) + 0.04 * Math.cos(u * 9), 9, DEEP, TIP), finMat));
   head.add(crest);
+  if (noel) {
+    antlers().forEach((a, i) => {
+      const side = i ? 1 : -1;
+      a.position.set(side * 0.4, 0.44, 0.16);
+      a.rotation.set(0.1, 0, -side * 0.18);
+      head.add(a);
+    });
+    const nose = redNose();
+    nose.position.set(0, -0.01, surface(0, -0.01) + 0.03);
+    head.add(nose);
+  }
   const gills: THREE.Group[] = [];
   for (const side of [-1, 1]) {
     const g = new THREE.Group();
