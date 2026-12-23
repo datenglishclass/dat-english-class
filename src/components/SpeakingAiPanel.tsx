@@ -355,6 +355,8 @@ export function SpeakingAiPanel({
                 {used
                   ? "Đã điền vào khung nhận xét. Bạn đọc lại, sửa rồi mới gửi."
                   : "Máy có thể nghe nhầm. Chỉ những lỗi chắc chắn mới được đưa vào khung nhận xét."}
+                {result.backup &&
+                  " Model chính của Google đang bận nên model dự phòng đã nghe bài này, có thể sót lỗi phát âm nhiều hơn."}
               </p>
             </div>
           }

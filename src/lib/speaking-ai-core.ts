@@ -43,6 +43,8 @@ export type SpeakingBand = {
 export type SpeakingDraft = {
   mode: SpeakingMode;
   model: string;
+  /** True when the usual model was busy and the backup one did the listening. */
+  backup?: boolean;
   /** What the recording sounds like; differs from mode when the wrong kind was picked. */
   heardKind: "drill" | "answer" | "other";
   audioOk: boolean;
@@ -70,7 +72,12 @@ export class SpeakingAiError extends Error {
 
 const API_BASE = "https://generativelanguage.googleapis.com";
 export const DEFAULT_SPEAKING_MODEL = "gemini-helium";
-const ATTEMPT_MS = 150_000;
+/** Each model is busy, or out of its daily quota, on its own. So the two take turns. */
+const BACKUP_MODEL = "gemini-3.6-flash";
+const MAX_CALLS = 6;
+/** A crowded model can hang: move on early at first, be patient once both have had a turn. */
+const FIRST_WAIT_MS = 75_000;
+const LATER_WAIT_MS = 120_000;
 /** Base64 adds a third: 14 MB of audio stays under the 20 MB request limit. */
 const INLINE_MAX_BYTES = 14 * 1024 * 1024;
 /** Everything, retries included, must end before the server function is cut off (300 s). */
@@ -321,33 +328,45 @@ async function listen(
   deadline: number,
   fileUri?: string
 ): Promise<{ draft: SpeakingDraft; usage: unknown }> {
-  const body = JSON.stringify(buildInteraction(req, fileUri));
-  const model = req.model || DEFAULT_SPEAKING_MODEL;
   const url = `${req.apiBase || API_BASE}/v1beta/interactions`;
+  const usual = req.model || DEFAULT_SPEAKING_MODEL;
+  const models = [...new Set([usual, BACKUP_MODEL])];
   let listenedAgain = false;
 
-  for (let attempt = 1; ; attempt++) {
+  for (let call = 1; ; call++) {
+    const model = models[0];
     try {
-      const { raw, usage } = await callOnce(url, req.apiKey, body, deadline);
+      const body = JSON.stringify(buildInteraction({ ...req, model }, fileUri));
+      const { raw, usage } = await callOnce(
+        url,
+        req.apiKey,
+        body,
+        Math.min(call <= 2 ? FIRST_WAIT_MS : LATER_WAIT_MS, deadline - Date.now())
+      );
       const draft = normalizeDraft(raw, req.mode, model);
       // Now and then the model claims a good recording is missing or silent: ask once more.
       if (!draft.audioOk && !listenedAgain && deadline - Date.now() > 60_000) {
         listenedAgain = true;
         continue;
       }
-      return { draft, usage };
+      return { draft: { ...draft, backup: model !== usual }, usage };
     } catch (err) {
-      const again =
-        err instanceof SpeakingAiError && ["BUSY", "NETWORK", "BAD_ANSWER"].includes(err.code);
-      const pause = 2000 * attempt + Math.random() * 1000;
-      if (!again || attempt >= 4 || Date.now() + pause + 30_000 > deadline) throw err;
+      const code = err instanceof SpeakingAiError ? err.code : "";
+      if (code === "QUOTA" || code === "MODEL") {
+        models.shift(); // no use today; the other one has its own quota
+      } else if (["BUSY", "NETWORK", "TIMEOUT", "BAD_ANSWER"].includes(code)) {
+        models.push(models.shift()!);
+      } else {
+        throw err;
+      }
+      const pause = call === 1 ? 500 : 3000 * call + Math.random() * 2000;
+      if (!models.length || call >= MAX_CALLS || Date.now() + pause + 30_000 > deadline) throw err;
       await sleep(pause);
     }
   }
 }
 
-async function callOnce(url: string, apiKey: string, body: string, deadline: number) {
-  const ms = Math.min(ATTEMPT_MS, deadline - Date.now());
+async function callOnce(url: string, apiKey: string, body: string, ms: number) {
   let status = 0;
   let text = "";
   try {
@@ -390,7 +409,7 @@ function httpError(status: number, text: string): SpeakingAiError {
     return new SpeakingAiError("KEY", "Google từ chối khóa Gemini. Kiểm tra lại GEMINI_API_KEY trên Vercel.");
   }
   if (status === 429 && /per ?day|daily/i.test(text)) {
-    return new SpeakingAiError("QUOTA", "Hôm nay đã hết lượt Gemini miễn phí. Mai thử lại, hoặc bật trả phí cho khóa Gemini.");
+    return new SpeakingAiError("QUOTA", "Hôm nay đã hết lượt Gemini miễn phí. Google tính lượt mới vào khoảng 15 giờ mỗi ngày.");
   }
   if (status === 429 || status >= 500) {
     return new SpeakingAiError("BUSY", "Google đang quá tải. Bấm thử lại sau ít phút.");
