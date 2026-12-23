@@ -26,6 +26,8 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
+import { askConfirm } from "./ConfirmDialog";
+import { SpeakingAiPanel, type SpeakingDraftForForm } from "./SpeakingAiPanel";
 import { AssignmentStatusBadge, SkillBadge } from "./StatusBadge";
 import {
   HighlightedEssay,
@@ -259,6 +261,35 @@ export function GradingStudioView({
     audioHandleRef.current?.seekToTimestamp(ts);
   }
 
+  /** Copies the machine's draft into the form. Nothing is saved until the teacher does it. */
+  async function fillFromSpeakingDraft(d: SpeakingDraftForForm): Promise<boolean> {
+    const hasText = Boolean(
+      strengths.trim() || areasToImprove.trim() || nextActionGoal.trim() || anchors.length > 0
+    );
+    if (hasText) {
+      const ok = await askConfirm({
+        title: "Thay nội dung đang có?",
+        message: "Khung nhận xét đã có chữ. Bản nháp của máy sẽ thay toàn bộ nhận xét và mốc thời gian.",
+        confirmLabel: "Thay",
+      });
+      if (!ok) return false;
+    }
+    setStrengths(d.strengths);
+    setAreasToImprove(d.areas);
+    setNextActionGoal(d.next);
+    setAnchors(d.anchors);
+    if (d.scores) {
+      setCriteriaScores(d.scores);
+      setShowScores(true);
+    }
+    setIsDirty(true);
+    setTimeout(
+      () => areasInputRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }),
+      60
+    );
+    return true;
+  }
+
   const saveFeedback = useCallback(
     async (status: "draft" | "sent"): Promise<boolean> => {
       if (!data) return false;
@@ -461,6 +492,9 @@ export function GradingStudioView({
   const isRecheckMode =
     versions.length >= 2 || detail.status === "pending_recheck";
   const sentFeedbacks = feedbacks.filter((f) => f.status === "sent");
+  // Comparing shows the first and last version; the player that seeks is the last one
+  const heardVersion =
+    compareMode && versions.length >= 2 ? versions[versions.length - 1] : activeVersion;
 
   return (
     <div className="space-y-4">
@@ -806,6 +840,19 @@ export function GradingStudioView({
               )
             )}
           </div>
+
+          {/* Gemini listens and drafts; the teacher checks and sends */}
+          {isSpeaking && heardVersion && (
+            <SpeakingAiPanel
+              key={heardVersion.id}
+              studentAssignmentId={detail.id}
+              versionId={heardVersion.id}
+              hasAudio={Boolean(heardVersion.audio_file_id)}
+              studentName={detail.student_name}
+              onSeek={seekAudio}
+              onUse={fillFromSpeakingDraft}
+            />
+          )}
 
           {/* Previous Sent Feedback History */}
           {sentFeedbacks.length > 0 && (

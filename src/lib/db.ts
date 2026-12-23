@@ -118,6 +118,7 @@ export const APP_TABLES = [
   "vocab_badges",
   "vocab_week_awards",
   "vocab_hidden",
+  "ai_speaking_drafts",
 ];
 
 const SCHEMA_STATEMENTS: string[] = [
@@ -404,6 +405,20 @@ const SCHEMA_STATEMENTS: string[] = [
     student_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     created_at TEXT NOT NULL
   )`,
+  // What Gemini heard in one recording (lib/speaking-ai.ts). Teachers only, never sent to students.
+  `CREATE TABLE IF NOT EXISTS ai_speaking_drafts (
+    submission_version_id TEXT PRIMARY KEY REFERENCES submission_versions(id) ON DELETE CASCADE,
+    student_assignment_id TEXT NOT NULL REFERENCES student_assignments(id) ON DELETE CASCADE,
+    run_id TEXT NOT NULL,
+    status TEXT NOT NULL CHECK(status IN ('running', 'done', 'failed')),
+    mode TEXT NOT NULL CHECK(mode IN ('drill', 'answer')),
+    reference TEXT NOT NULL DEFAULT '',
+    result_json TEXT,
+    error TEXT NOT NULL DEFAULT '',
+    started_at TEXT NOT NULL,
+    finished_at TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_ai_speaking_sa ON ai_speaking_drafts(student_assignment_id)`,
   `CREATE INDEX IF NOT EXISTS idx_vocab_sets_class ON vocab_sets(class_id, kind)`,
   `CREATE INDEX IF NOT EXISTS idx_vocab_sets_owner ON vocab_sets(owner_id)`,
   `CREATE INDEX IF NOT EXISTS idx_vocab_items_set ON vocab_items(set_id, order_index)`,
